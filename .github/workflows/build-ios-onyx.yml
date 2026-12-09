@@ -1,0 +1,137 @@
+name: Build OpenSpot IPA (unsigned, Onyx + Saavn)
+
+# 与仓库自带 build-ios.yml 的区别：
+#   1. 不依赖任何 secret —— Saavn 音源地址直接内联（原文已在 docs/SAAVN-SETUP.md 逐项验证）
+#   2. 不写 eas.json（prebuild / xcodebuild 都不需要它）
+#   3. 同时把 unsigned IPA 和 .app 目录都传成 artifact
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'openspot-mobile/**'
+      - '.github/workflows/build-ios-onyx.yml'
+
+jobs:
+  build:
+    runs-on: macos-15
+    defaults:
+      run:
+        working-directory: openspot-mobile
+
+    env:
+      CI: '1'
+      NODE_ENV: 'production'
+      APP_NAME: 'OpenSpot'
+      SCHEME_NAME: 'OpenSpot'
+      # Saavn（JioSaavn）官方 web api —— 2026-12 实测 10 个 __call 端点全部可用
+      EXPO_PUBLIC_API_BASE_URL: 'https://www.jiosaavn.com/api.php'
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Drop dev-client, pin expo-asset
+        run: |
+          node -e "
+            const fs = require('fs');
+            const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+            for (const k of ['expo-dev-client','expo-dev-menu','expo-dev-launcher']) delete pkg.dependencies[k];
+            pkg.dependencies['expo-asset'] = '~11.1.6';
+            fs.writeFileSync('package.json', JSON.stringify(pkg, null, 2));
+            const app = JSON.parse(fs.readFileSync('app.json', 'utf8'));
+            app.expo.plugins = app.expo.plugins.filter(p => {
+              const n = typeof p === 'string' ? p : p[0];
+              return !['expo-dev-client','expo-dev-menu','expo-dev-launcher'].includes(n);
+            });
+            fs.writeFileSync('app.json', JSON.stringify(app, null, 2));
+          "
+          rm -rf node_modules
+
+      - name: Reinstall dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Write .env
+        run: |
+          printf 'EXPO_PUBLIC_API_BASE_URL=%s\n' "$EXPO_PUBLIC_API_BASE_URL" > .env
+
+      - name: Prebuild iOS
+        run: npx expo prebuild --platform ios --clean
+
+      - name: Install Pods
+        run: |
+          cd ios
+          pod install --repo-update
+
+      - name: Bundle JS (Hermes bytecode)
+        run: |
+          npx expo export:embed \
+            --platform ios \
+            --entry-file index.js \
+            --bundle-output ios/main.jsbundle \
+            --assets-dest ios \
+            --dev false \
+            --reset-cache \
+            --bytecode
+
+      - name: Force release bundle in Xcode phase
+        run: sed -i '' 's/--dev true/--dev false/g' ios/*/project.pbxproj || true
+
+      - name: Archive (no signing)
+        run: |
+          cd ios
+          xcodebuild archive \
+            -workspace "$APP_NAME.xcworkspace" \
+            -scheme "$SCHEME_NAME" \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/OpenSpot.xcarchive \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGN_STYLE=Manual \
+            DEVELOPMENT_TEAM="" \
+            PROVISIONING_PROFILE_SPECIFIER="" \
+            ONLY_ACTIVE_ARCH=NO
+
+      - name: Ensure bundle inside app
+        run: |
+          APP_PATH=$(find ios/build/OpenSpot.xcarchive/Products/Applications -name "*.app" | head -1)
+          echo "App: $APP_PATH"
+          [ -f "$APP_PATH/main.jsbundle" ] || cp ios/main.jsbundle "$APP_PATH/main.jsbundle"
+          # 证明 Saavn 地址真的进了产物
+          strings "$APP_PATH/main.jsbundle" | grep -q 'jiosaavn.com/api.php' \
+            && echo "OK: Saavn endpoint baked into bundle" \
+            || echo "WARN: Saavn endpoint not found in bundle"
+
+      - name: Package IPA
+        run: |
+          cd ios
+          APP_PATH=$(find build/OpenSpot.xcarchive/Products/Applications -name "*.app" | head -1)
+          mkdir -p build/Payload
+          cp -r "$APP_PATH" build/Payload/
+          cd build
+          zip -qry OpenSpot-onyx-saavn.ipa Payload
+          ls -lh OpenSpot-onyx-saavn.ipa
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: OpenSpot-IPA-unsigned
+          path: openspot-mobile/ios/build/OpenSpot-onyx-saavn.ipa
+
+      - name: Upload .app (for Sideloadly / TrollStore)
+        uses: actions/upload-artifact@v4
+        with:
+          name: OpenSpot-app
+          path: openspot-mobile/ios/build/OpenSpot.xcarchive/Products/Applications/*.app

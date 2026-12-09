@@ -2,11 +2,11 @@ import React, { useContext, useEffect, useRef } from 'react';
 import { View, StyleSheet, StatusBar, Dimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useSearch } from '@/hooks/useSearch';
-import { TopBar } from '@/components/TopBar';
 import { SearchResults } from '@/components/SearchResults';
-import { MusicPlayerContext } from './_layout';
-import { useColorScheme } from '@/hooks/useColorScheme';
+import { SearchField, TypeSegments } from '@/components/onyx/SearchField';
+import { MusicPlayerContext } from '@/lib/player-context';
 import { useLocalSearchParams } from 'expo-router';
+import { useOnyx, space } from '@/theme/onyx';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -14,9 +14,7 @@ export default function SearchScreen() {
   const searchState = useSearch();
   const { setQuery, setSearchType, searchTracks } = searchState;
   const { handleTrackSelect, musicQueue, isPlaying, currentTrack } = useContext(MusicPlayerContext);
-  const colorScheme = useColorScheme();
-  const isDark = colorScheme !== 'light';
-  const background = isDark ? '#050505' : '#f5efe6';
+  const p = useOnyx();
   const params = useLocalSearchParams();
   const lastQRef = useRef<string | undefined>(undefined);
 
@@ -38,16 +36,22 @@ export default function SearchScreen() {
   }, [params.q, params.type, setQuery, setSearchType, searchTracks]);
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: background }]}>
-      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} backgroundColor={background} translucent={false} />
-      <TopBar
-        currentView="search"
-        onViewChange={() => {}}
-        onSearchClick={() => {}}
-        onSearchStart={() => {}}
-        searchState={searchState}
-        placeholderFontSize={SCREEN_WIDTH > 400 ? 18 : 15}
+    <SafeAreaView style={[styles.container, { backgroundColor: p.page }]} edges={['left', 'right']}>
+      <StatusBar barStyle={p.scheme === 'dark' ? 'light-content' : 'dark-content'} backgroundColor={p.page} />
+
+      {/* 居中头：38 圆盘 + 18/800 标题 + 结果数 */}
+      <View style={styles.header}>
+        <SearchField palette={p} value={searchState.query} onChange={searchState.setQuery} onSubmit={() => searchState.searchTracks(searchState.query, searchState.searchType)} />
+      </View>
+      <TypeSegments
+        palette={p}
+        value={searchState.searchType}
+        onChange={(type) => {
+          searchState.setSearchType(type);
+          if (searchState.query.trim()) searchState.searchTracks(searchState.query, type);
+        }}
       />
+
       <View style={styles.mainContent}>
         <SearchResults
           searchState={searchState}
@@ -62,12 +66,13 @@ export default function SearchScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
+  container: { flex: 1 },
+  header: {
+    paddingHorizontal: space.xl,
+    paddingTop: 8,
   },
   mainContent: {
-    paddingTop: 16,
     flex: 1,
-    paddingHorizontal: 2,
+    paddingTop: space.s,
   },
 });

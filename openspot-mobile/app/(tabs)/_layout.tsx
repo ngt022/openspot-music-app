@@ -1,16 +1,16 @@
-import React, { useMemo, useState, createContext, useRef, useEffect } from 'react';
+import React, { useMemo, useState, useRef, useEffect } from 'react';
 import { Tabs, usePathname } from 'expo-router';
 import { Player } from '@/components/Player';
 import { QueueDisplay } from '@/components/QueueDisplay';
 import { useMusicQueue } from '@/hooks/useMusicQueue';
-import { HapticTab } from '@/components/HapticTab';
 import { IconSymbol } from '@/components/ui/IconSymbol';
-import TabBarBackground from '@/components/ui/TabBarBackground';
+import { OnyxTabBar } from '@/components/onyx/TabCapsule';
 import { useColorScheme } from '@/hooks/useColorScheme';
 import { Track } from '@/types/music';
 import { View, Modal, Text, TouchableOpacity, StyleSheet, Linking, ScrollView, Platform } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MusicAPI } from '@/lib/music-api';
+import { MusicPlayerContext } from '@/lib/player-context';
 import { useTranslation } from 'react-i18next';
 import { useConnectivity } from '@/hooks/useConnectivity';
 import { OfflineBanner } from '@/components/OfflineBanner';
@@ -18,6 +18,7 @@ import { Ionicons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
 import { useApiStatus } from '@/hooks/useApiStatus';
 import { useToast } from '@/hooks/useToast';
+import { useOnyx, radius, space } from '@/theme/onyx';
 
 interface PlatformUpdateConfig {
   latest_version: string;
@@ -34,27 +35,7 @@ interface UpdateConfig {
 
 const UPDATE_CONFIG_URL = 'https://raw.githubusercontent.com/BlackHatDevX/openspot-config/refs/heads/main/update-mobile.json';
 
-interface MusicPlayerContextType {
-  musicQueue: ReturnType<typeof useMusicQueue>;
-  isPlaying: boolean;
-  currentTrack: Track | null;
-  handleTrackSelect: (track: Track, trackList?: Track[], startIndex?: number) => void;
-  handleQueueTrackSelect: (track: Track, index: number) => void;
-  handlePlayingStateChange: (playing: boolean) => void;
-  toggleQueue: () => void;
-  setPendingAutoPlay: () => void;
-}
-
-export const MusicPlayerContext = createContext<MusicPlayerContextType>({
-  musicQueue: {} as ReturnType<typeof useMusicQueue>,
-  isPlaying: false,
-  currentTrack: null,
-  handleTrackSelect: () => {},
-  handleQueueTrackSelect: () => {},
-  handlePlayingStateChange: () => {},
-  toggleQueue: () => {},
-  setPendingAutoPlay: () => {},
-});
+export { MusicPlayerContext } from '@/lib/player-context';
 
 export default function TabLayout() {
   const colorScheme = useColorScheme();
@@ -71,15 +52,16 @@ export default function TabLayout() {
   const { toastMessage, toastType, showToast } = useToast();
 
   const isIOS = Platform.OS === 'ios';
+  const onyx = useOnyx();
   const tabTheme = useMemo(
     () => ({
-      background: isDark ? '#121212' : '#fffaf2',
-      border: isDark ? '#272727' : '#e4d5c5',
-      active: isDark ? (isIOS ? '#038434' : '#1DB954') : '#167c3a',
-      inactive: isDark ? (isIOS ? '#646464' : '#9a9a9a') : '#7a6251',
-      safeArea: isDark ? '#050505' : '#f5efe6',
+      background: onyx.sheet,
+      border: onyx.key,
+      active: onyx.ink,
+      inactive: onyx.ink3,
+      safeArea: onyx.page,
     }),
-    [isDark, isIOS]
+    [onyx]
   );
 
   const [updateConfig, setUpdateConfig] = useState<UpdateConfig | null>(null);
@@ -222,21 +204,10 @@ export default function TabLayout() {
         <View style={{ flex: 1, position: 'relative' }}>
           {isOffline && !pathname?.includes('/downloads') && <OfflineBanner />}
           <Tabs
+            tabBar={(props) => <OnyxTabBar {...props} />}
             screenOptions={{
-              tabBarActiveTintColor: tabTheme.active,
-              tabBarInactiveTintColor: tabTheme.inactive,
               headerShown: false,
-              tabBarButton: HapticTab,
-              tabBarBackground: TabBarBackground,
-              tabBarStyle: {
-                backgroundColor: tabTheme.background,
-                borderTopWidth: 1,
-                borderTopColor: tabTheme.border,
-                // height: insets.bottom,
-              },
-              tabBarLabelStyle: {
-                paddingBottom: 0,
-              },
+              sceneStyle: { backgroundColor: onyx.page },
             }}
           >
             <Tabs.Screen
@@ -296,7 +267,7 @@ export default function TabLayout() {
                 position: 'absolute',
                 left: 0,
                 right: 0,
-                bottom: 50 + insets.bottom,
+                top: Math.max(insets.top, 8) - 4,
                 zIndex: 100,
               }}
             >
@@ -313,45 +284,112 @@ export default function TabLayout() {
           )}
         </View>
 
-        {/* Force Update Modal */}
+        {/* Force Update Modal：Onyx sheet 面板，30pt 上圆角，压在黑 50% 遮罩上 */}
         <Modal visible={showForceUpdate} transparent animationType="fade">
-          <View style={styles.forceUpdateOverlay}>
-            <View style={[styles.forceUpdateCard, { backgroundColor: isDark ? '#121212' : '#fffaf2', borderColor: isDark ? '#272727' : '#e4d5c5' }]}>
-              <Ionicons name="warning" size={48} color="#ff4444" style={{ alignSelf: 'center', marginBottom: 12 }} />
-              <Text style={[styles.forceUpdateTitle, { color: isDark ? '#fff' : '#2d2219' }]}>
+          <View style={[styles.forceUpdateOverlay, { backgroundColor: 'rgba(0,0,0,0.62)' }]}>
+            <View style={[styles.forceUpdateCard, { backgroundColor: onyx.sheet }]}>
+              <View
+                style={{
+                  width: 46,
+                  height: 46,
+                  borderRadius: 23,
+                  backgroundColor: onyx.key,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  alignSelf: 'center',
+                  marginBottom: 14,
+                }}
+              >
+                <Ionicons name="arrow-up" size={18} color={onyx.ink} />
+              </View>
+              <Text
+                style={{
+                  color: onyx.ink,
+                  fontSize: 22,
+                  fontWeight: '800',
+                  letterSpacing: -0.3,
+                  marginBottom: 6,
+                  textAlign: 'center',
+                }}
+              >
                 {platformUpdateConfig && compareVersions(currentVersion, platformUpdateConfig.min_supported_version) < 0
                   ? 'Update Required'
                   : 'Update Available'}
               </Text>
-              <Text style={[styles.forceUpdateText, { color: isDark ? '#a9a9a9' : '#7a6251' }]}>
+              <Text
+                style={{
+                  color: onyx.ink2,
+                  fontSize: 13,
+                  lineHeight: 18,
+                  textAlign: 'center',
+                  marginBottom: 16,
+                }}
+              >
                 {platformUpdateConfig && compareVersions(currentVersion, platformUpdateConfig.min_supported_version) < 0
                   ? `Your version (v${currentVersion}) is no longer supported. Minimum required: v${platformUpdateConfig.min_supported_version}`
                   : `A new version (v${platformUpdateConfig?.latest_version}) is available. Please update to continue.`}
               </Text>
               {platformUpdateConfig?.changelog && platformUpdateConfig.changelog[platformUpdateConfig.latest_version] && (
-                <ScrollView style={[styles.changelogBox, { backgroundColor: isDark ? '#1b1b1b' : '#efe4d6' }]}>
-                  <Text style={[styles.changelogTitle, { color: isDark ? '#fff' : '#2d2219' }]}>What&apos;s New:</Text>
+                <ScrollView
+                  style={[
+                    styles.changelogBox,
+                    { backgroundColor: onyx.page, borderColor: onyx.hairline, borderWidth: 1 },
+                  ]}
+                >
+                  <Text
+                    style={{
+                      color: onyx.ink3,
+                      fontSize: 10.5,
+                      fontWeight: '700',
+                      letterSpacing: 0.7,
+                      textTransform: 'uppercase',
+                      marginBottom: 8,
+                    }}
+                  >
+                    What&apos;s new
+                  </Text>
                   {platformUpdateConfig.changelog[platformUpdateConfig.latest_version].map((item, idx) => (
-                    <Text key={idx} style={[styles.changelogItem, { color: isDark ? '#a9a9a9' : '#7a6251' }]}>
+                    <Text key={idx} style={{ color: onyx.ink2, fontSize: 13, lineHeight: 18, marginBottom: 4 }}>
                       • {item}
                     </Text>
                   ))}
                 </ScrollView>
               )}
               <TouchableOpacity
-                style={[styles.updateButton, { backgroundColor: '#ff4444' }]}
+                style={[styles.updateButton, { backgroundColor: onyx.accent }]}
                 onPress={() => Linking.openURL(platformUpdateConfig?.release_url || 'https://github.com/BlackHatDevX/openspot-music-app/releases')}
               >
-                <Text style={styles.updateButtonText}>Update Now</Text>
+                <Text style={[styles.updateButtonText, { color: onyx.onAccent }]}>Update Now</Text>
               </TouchableOpacity>
             </View>
           </View>
         </Modal>
 
         {toastMessage && (
-          <View style={[styles.toastContainer, { backgroundColor: toastType === 'error' ? '#ff4444' : '#1DB954' }]}>
-            <Ionicons name={toastType === 'error' ? 'alert-circle' : 'checkmark-circle'} size={20} color="#fff" style={styles.toastIcon} />
-            <Text style={styles.toastText}>{toastMessage}</Text>
+          <View
+            style={[
+              styles.toastContainer,
+              { backgroundColor: onyx.sheet, borderColor: onyx.hairline, borderWidth: 1 },
+            ]}
+          >
+            <View
+              style={{
+                width: 20,
+                height: 20,
+                borderRadius: 10,
+                backgroundColor: toastType === 'error' ? onyx.key : onyx.accent,
+                alignItems: 'center',
+                justifyContent: 'center',
+                marginRight: 10,
+              }}
+            >
+              <Ionicons
+                name={toastType === 'error' ? 'alert' : 'checkmark'}
+                size={11}
+                color={toastType === 'error' ? onyx.ink : onyx.onAccent}
+              />
+            </View>
+            <Text style={[styles.toastText, { color: onyx.ink }]}>{toastMessage}</Text>
           </View>
         )}
       </SafeAreaView>
@@ -362,84 +400,52 @@ export default function TabLayout() {
 const styles = StyleSheet.create({
   forceUpdateOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.8)',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 20,
+    paddingHorizontal: space.margin,
   },
   forceUpdateCard: {
     width: '90%',
-    maxHeight: '70%',
-    borderRadius: 20,
-    borderWidth: 1,
-    padding: 24,
-    alignItems: 'center',
-  },
-  forceUpdateTitle: {
-    fontSize: 20,
-    fontWeight: '800',
-    marginBottom: 8,
-    textAlign: 'center',
-  },
-  forceUpdateText: {
-    fontSize: 14,
-    textAlign: 'center',
-    marginBottom: 16,
-    lineHeight: 20,
+    maxHeight: '76%',
+    borderRadius: radius.card,
+    padding: space.xxl,
   },
   changelogBox: {
     width: '100%',
     maxHeight: 150,
-    borderRadius: 12,
-    padding: 12,
-    marginBottom: 16,
-  },
-  changelogTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    marginBottom: 8,
-  },
-  changelogItem: {
-    fontSize: 13,
-    marginBottom: 4,
-    lineHeight: 18,
+    borderRadius: radius.row,
+    padding: space.inset,
+    marginBottom: space.xl,
   },
   updateButton: {
     width: '100%',
-    borderRadius: 12,
+    borderRadius: radius.full,
     alignItems: 'center',
     justifyContent: 'center',
-    minHeight: 48,
+    minHeight: 46,
   },
   updateButtonText: {
-    color: '#fff',
-    fontSize: 15,
-    fontWeight: '700',
+    fontSize: 15.5,
+    fontWeight: '800',
   },
   toastContainer: {
     position: 'absolute',
-    top: 65,
-    left: 16,
-    right: 16,
+    top: 56,
+    left: space.margin,
+    right: space.margin,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderRadius: 12,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
-    elevation: 5,
+    paddingHorizontal: space.xl,
+    paddingVertical: space.inset,
+    borderRadius: radius.row,
     zIndex: 100,
   },
   toastIcon: {
-    marginRight: 10,
+    marginRight: space.m,
   },
   toastText: {
-    color: '#fff',
     fontSize: 14,
-    fontWeight: '500',
+    fontWeight: '600',
     flex: 1,
   },
 });

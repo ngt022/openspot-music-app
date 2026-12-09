@@ -11,8 +11,12 @@ import { LikedSongsProvider } from '@/hooks/useLikedSongs';
 import { useApiStatus } from '@/hooks/useApiStatus';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import '@/lib/i18n';
+import * as SystemUI from 'expo-system-ui';
+import { onyxDark } from '@/theme/onyx';
 
 SplashScreen.preventAutoHideAsync();
+// Onyx：从启动起就是纯黑仪表盘，不留白闪
+SystemUI.setBackgroundColorAsync(onyxDark.page).catch(() => {});
 
 function AppNavigation() {
   const { resolvedScheme } = useThemeMode();
@@ -48,7 +52,7 @@ function AppNavigation() {
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="+not-found" />
       </Stack>
-      <StatusBar style={resolvedScheme === 'dark' ? 'light' : 'dark'} />
+      <StatusBar style={resolvedScheme === 'dark' ? 'light' : 'light'} />
     </LikedSongsProvider>
   );
 }

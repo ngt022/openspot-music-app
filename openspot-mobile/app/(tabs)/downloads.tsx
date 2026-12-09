@@ -1,22 +1,31 @@
 import React, { useState, useCallback, useContext, useRef, useMemo } from 'react';
 import {
-  View, Text, FlatList, TouchableOpacity, StyleSheet,
-  Alert, ActivityIndicator, TextInput,
+  View,
+  Text,
+  FlatList,
+  TouchableOpacity,
+  StyleSheet,
+  Alert,
+  ActivityIndicator,
+  TextInput,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Image } from 'expo-image';
 import * as FileSystem from 'expo-file-system';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { PlaylistStorage } from '@/lib/playlist-storage';
 import { Track } from '@/types/music';
 import { useLikedSongs } from '@/hooks/useLikedSongs';
 import { MusicAPI } from '@/lib/music-api';
-import { MusicPlayerContext } from './_layout';
+import { MusicPlayerContext } from '@/lib/player-context';
 import { useFocusEffect } from '@react-navigation/native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { useColorScheme } from '@/hooks/useColorScheme';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { useConnectivity } from '@/hooks/useConnectivity';
+import { useRouter } from 'expo-router';
+import { hueFor, radius, space, useOnyx } from '@/theme/onyx';
+import { OnyxPoster, OnyxThumb } from '@/components/onyx/Poster';
+import { CapsuleButton, NotchedRail, onyxText } from '@/components/onyx/Controls';
+import { MediaRow, SectionHead } from '@/components/onyx/Rows';
 
 type SortKey = 'dateAdded' | 'title' | 'artist';
 
@@ -26,19 +35,16 @@ interface OfflineTrackMeta {
   thumbUri?: string;
 }
 
+const HIT_SLOP = { top: 8, bottom: 8, left: 8, right: 8 };
+
 interface TrackRowProps {
   item: Track;
   thumbUri: string | null;
   isLikedTrack: boolean;
   isSelected: boolean;
   selectionMode: boolean;
-  isActiveTrack: boolean;      
-  isCurrentlyPlaying: boolean; 
-  accentColor: string;
-  textPrimary: string;
-  textSecondary: string;
-  surface: string;
-  border: string;
+  isActiveTrack: boolean;
+  isCurrentlyPlaying: boolean;
   onPlay: () => void;
   onLike: () => void;
   onDelete: () => void;
@@ -46,99 +52,13 @@ interface TrackRowProps {
   onSelect: () => void;
 }
 
-const HIT_SLOP = { top: 8, bottom: 8, left: 8, right: 8 };
-
-const DownloadTrackRow = React.memo(({
-  item, thumbUri, isLikedTrack, isSelected, selectionMode,
-  isActiveTrack, isCurrentlyPlaying,
-  accentColor, textPrimary, textSecondary, surface, border,
-  onPlay, onLike, onDelete, onLongPress, onSelect,
-}: TrackRowProps) => (
-  <TouchableOpacity
-    onPress={selectionMode ? onSelect : onPlay}
-    onLongPress={onLongPress}
-    activeOpacity={0.75}
-    style={[
-      styles.trackRow,
-      { backgroundColor: surface, borderColor: isSelected ? accentColor : isActiveTrack ? accentColor : border },
-      (isSelected || isActiveTrack) && { borderWidth: 1.5 },
-    ]}
-  >
-    <View style={styles.albumArtWrapper}>
-      <Image
-        source={{ uri: thumbUri || item.images?.large || item.albumCover }}
-        style={styles.albumArt}
-        contentFit="cover"
-      />
-      {isSelected && (
-        <View style={[styles.artOverlay, { backgroundColor: accentColor + 'cc' }]}>
-          <Ionicons name="checkmark" size={22} color="#fff" />
-        </View>
-      )}
-      {isActiveTrack && !isSelected && (
-        <View style={[styles.artOverlay, { backgroundColor: '#000000aa' }]}>
-          <Ionicons
-            name={isCurrentlyPlaying ? 'musical-notes' : 'pause'}
-            size={18}
-            color={accentColor}
-          />
-        </View>
-      )}
-    </View>
-
-    <View style={styles.info}>
-      <Text
-        style={[styles.title, { color: isActiveTrack ? accentColor : textPrimary }]}
-        numberOfLines={1}
-      >
-        {item.title}
-      </Text>
-      <Text style={[styles.artist, { color: textSecondary }]} numberOfLines={1}>
-        {item.artist}
-      </Text>
-    </View>
-
-    {/* Action buttons — hidden in selection mode */}
-    {!selectionMode && (
-      <>
-        <TouchableOpacity onPress={onLike} style={styles.iconButton} hitSlop={HIT_SLOP}>
-          <Ionicons
-            name={isLikedTrack ? 'heart' : 'heart-outline'}
-            size={22}
-            color={isLikedTrack ? accentColor : textPrimary}
-          />
-        </TouchableOpacity>
-        <TouchableOpacity onPress={onDelete} style={styles.iconButton} hitSlop={HIT_SLOP}>
-          <Ionicons name="trash" size={22} color="#ff4444" />
-        </TouchableOpacity>
-        <TouchableOpacity onPress={onPlay} style={styles.iconButton} hitSlop={HIT_SLOP}>
-          <Ionicons
-            name={isCurrentlyPlaying ? 'pause-circle' : 'play-circle'}
-            size={26}
-            color={accentColor}
-          />
-        </TouchableOpacity>
-      </>
-    )}
-  </TouchableOpacity>
-));
-DownloadTrackRow.displayName = 'DownloadTrackRow';
-
-
 export default function DownloadsScreen() {
   const { t } = useTranslation();
-  const colorScheme = useColorScheme();
-  const isDark = colorScheme !== 'light';
+  const insets = useSafeAreaInsets();
+  const p = useOnyx();
+  const t2 = onyxText(p);
   const { isOffline } = useConnectivity();
-
-  const theme = useMemo(() => ({
-    background: isDark ? '#050505' : '#f5efe6',
-    surface: isDark ? '#121212' : '#fffaf2',
-    border: isDark ? '#272727' : '#e4d5c5',
-    textPrimary: isDark ? '#fff' : '#2d2219',
-    textSecondary: isDark ? '#888' : '#7a6251',
-    accent: isDark ? '#1DB954' : '#167c3a',
-  }), [isDark]);
+  const router = useRouter();
 
   const [tracks, setTracks] = useState<Track[]>([]);
   const [thumbMap, setThumbMap] = useState<Record<string, string>>({});
@@ -151,21 +71,21 @@ export default function DownloadsScreen() {
   const [showSortMenu, setShowSortMenu] = useState(false);
 
   const { isLiked, toggleLike } = useLikedSongs();
-
-  
   const { handleTrackSelect, currentTrack, isPlaying } = useContext(MusicPlayerContext);
 
   const searchInputRef = useRef<TextInput>(null);
   const tracksRef = useRef<Track[]>([]);
   tracksRef.current = tracks;
 
-
   const fetchOfflineTracks = useCallback(async () => {
     setLoading(true);
     try {
       const playlists = await PlaylistStorage.getPlaylists();
-      const offline = playlists.find(pl => pl.name === 'offline');
-      if (!offline) { setTracks([]); return; }
+      const offline = playlists.find((pl) => pl.name === 'offline');
+      if (!offline) {
+        setTracks([]);
+        return;
+      }
 
       const reversedIds = [...offline.trackIds].reverse();
 
@@ -177,7 +97,9 @@ export default function DownloadsScreen() {
               const meta: OfflineTrackMeta = JSON.parse(raw);
               if (meta.trackData) return { id, meta };
             }
-          } catch { /* ignore corrupt entries */ }
+          } catch {
+            /* ignore corrupt entries */
+          }
 
           if (!isOffline) {
             try {
@@ -192,7 +114,7 @@ export default function DownloadsScreen() {
       );
 
       const valid = entries.filter(Boolean) as { id: string; meta: OfflineTrackMeta }[];
-      setTracks(valid.map(e => e.meta.trackData));
+      setTracks(valid.map((e) => e.meta.trackData));
 
       const newThumbMap: Record<string, string> = {};
       for (const { id, meta } of valid) {
@@ -214,26 +136,24 @@ export default function DownloadsScreen() {
     }, [fetchOfflineTracks])
   );
 
-
   const displayedTracks = useMemo(() => {
     let result = [...tracks];
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
-      result = result.filter(
-        t => t.title.toLowerCase().includes(q) || t.artist.toLowerCase().includes(q)
-      );
+      result = result.filter((tr) => tr.title.toLowerCase().includes(q) || tr.artist.toLowerCase().includes(q));
     }
     if (sortKey === 'title') result.sort((a, b) => a.title.localeCompare(b.title));
     else if (sortKey === 'artist') result.sort((a, b) => a.artist.localeCompare(b.artist));
     return result;
   }, [tracks, searchQuery, sortKey]);
 
-  
-
-  const handlePlay = useCallback((track: Track, indexInDisplayed: number) => {
-    if (displayedTracks.length === 0) return;
-    handleTrackSelect(track, displayedTracks, indexInDisplayed);
-  }, [displayedTracks, handleTrackSelect]);
+  const handlePlay = useCallback(
+    (track: Track, indexInDisplayed: number) => {
+      if (displayedTracks.length === 0) return;
+      handleTrackSelect(track, displayedTracks, indexInDisplayed);
+    },
+    [displayedTracks, handleTrackSelect]
+  );
 
   const handleShuffle = useCallback(() => {
     if (displayedTracks.length === 0) return;
@@ -257,9 +177,9 @@ export default function DownloadsScreen() {
         if (thumbUri) await FileSystem.deleteAsync(thumbUri, { idempotent: true });
         await AsyncStorage.removeItem(`offline_${track.id}`);
       }
-      
-      setTracks(prev => prev.filter(t => t.id !== track.id));
-      setThumbMap(prev => {
+
+      setTracks((prev) => prev.filter((tr) => tr.id !== track.id));
+      setThumbMap((prev) => {
         const next = { ...prev };
         delete next[track.id.toString()];
         return next;
@@ -269,16 +189,19 @@ export default function DownloadsScreen() {
     }
   }, []);
 
-  const handleDelete = useCallback((track: Track) => {
-    Alert.alert(
-      t('components.delete_download') || 'Delete Download',
-      `Remove "${track.title}" from offline music?`,
-      [
-        { text: t('common.cancel') || 'Cancel', style: 'cancel' },
-        { text: t('common.delete') || 'Delete', style: 'destructive', onPress: () => deleteTrack(track) },
-      ]
-    );
-  }, [deleteTrack, t]);
+  const handleDelete = useCallback(
+    (track: Track) => {
+      Alert.alert(
+        t('components.delete_download') || 'Delete Download',
+        `Remove "${track.title}" from offline music?`,
+        [
+          { text: t('common.cancel') || 'Cancel', style: 'cancel' },
+          { text: t('common.delete') || 'Delete', style: 'destructive', onPress: () => deleteTrack(track) },
+        ]
+      );
+    },
+    [deleteTrack, t]
+  );
 
   const handleDeleteSelected = useCallback(() => {
     Alert.alert(
@@ -290,7 +213,7 @@ export default function DownloadsScreen() {
           text: 'Delete All',
           style: 'destructive',
           onPress: async () => {
-            const toDelete = tracksRef.current.filter(t => selectedIds.has(t.id.toString()));
+            const toDelete = tracksRef.current.filter((tr) => selectedIds.has(tr.id.toString()));
             await Promise.all(toDelete.map(deleteTrack));
             setSelectionMode(false);
             setSelectedIds(new Set());
@@ -301,7 +224,7 @@ export default function DownloadsScreen() {
   }, [selectedIds, deleteTrack]);
 
   const toggleSelection = useCallback((id: string) => {
-    setSelectedIds(prev => {
+    setSelectedIds((prev) => {
       const next = new Set(prev);
       if (next.has(id)) {
         next.delete(id);
@@ -324,40 +247,41 @@ export default function DownloadsScreen() {
   }, []);
 
   const selectAll = useCallback(() => {
-    setSelectedIds(new Set(displayedTracks.map(t => t.id.toString())));
+    setSelectedIds(new Set(displayedTracks.map((tr) => tr.id.toString())));
   }, [displayedTracks]);
 
+  const totalBytesKnown = tracks.length;
 
-  const renderItem = useCallback(({ item, index }: { item: Track; index: number }) => {
-    const isActiveTrack = currentTrack?.id?.toString() === item.id?.toString();
-    const isCurrentlyPlaying = isActiveTrack && isPlaying;
-
-    return (
-      <DownloadTrackRow
-        item={item}
-        thumbUri={thumbMap[item.id.toString()] ?? null}
-        isLikedTrack={isLiked(item.id)}
-        isSelected={selectedIds.has(item.id.toString())}
-        selectionMode={selectionMode}
-        isActiveTrack={isActiveTrack}
-        isCurrentlyPlaying={isCurrentlyPlaying}
-        accentColor={theme.accent}
-        textPrimary={theme.textPrimary}
-        textSecondary={theme.textSecondary}
-        surface={theme.surface}
-        border={theme.border}
-        onPlay={() => handlePlay(item, index)}
-        onLike={() => toggleLike(item)}
-        onDelete={() => handleDelete(item)}
-        onLongPress={() => enterSelectionMode(item.id.toString())}
-        onSelect={() => toggleSelection(item.id.toString())}
-      />
-    );
-  }, [
-    thumbMap, isLiked, selectedIds, selectionMode, theme,
-    currentTrack, isPlaying, 
-    handlePlay, toggleLike, handleDelete, enterSelectionMode, toggleSelection,
-  ]);
+  const renderItem = useCallback(
+    ({ item, index }: { item: Track; index: number }) => {
+      const isActiveTrack = currentTrack?.id?.toString() === item.id?.toString();
+      const isCurrentlyPlaying = isActiveTrack && isPlaying;
+      const selected = selectedIds.has(item.id.toString());
+      return (
+        <MediaRow
+          palette={p}
+          title={item.title}
+          owner={item.artist}
+          meta={
+            selectionMode
+              ? selected
+                ? 'Selected'
+                : 'Tap to select'
+              : `${MusicAPI.formatDuration((item.duration || 0) / 1000)} · saved offline`
+          }
+          thumbUri={thumbMap[item.id.toString()] ?? MusicAPI.getOptimalImage(item.images)}
+          seed={item.id}
+          current={isActiveTrack}
+          tagLabel={isActiveTrack ? (isCurrentlyPlaying ? 'Playing' : 'Paused') : undefined}
+          done={selectionMode && selected}
+          onPress={() => (selectionMode ? toggleSelection(item.id.toString()) : handlePlay(item, index))}
+          trailingIcon={isLiked(item.id) ? 'heart' : 'heart-dislike-outline'}
+          onTrailingPress={() => toggleLike(item)}
+        />
+      );
+    },
+    [thumbMap, isLiked, selectedIds, selectionMode, currentTrack, isPlaying, handlePlay, toggleLike, p]
+  );
 
   const keyExtractor = useCallback((item: Track) => item.id.toString(), []);
 
@@ -367,165 +291,194 @@ export default function DownloadsScreen() {
     artist: t('downloads.artist'),
   };
 
-  return (
-    <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]} edges={['top']}>
-      <View style={styles.content}>
+  const discBtn = (icon: keyof typeof Ionicons.glyphMap, onPress: () => void, label: string) => (
+    <TouchableOpacity
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={{
+        width: 38,
+        height: 38,
+        borderRadius: 19,
+        backgroundColor: p.key,
+        alignItems: 'center',
+        justifyContent: 'center',
+        marginLeft: 8,
+      }}
+    >
+      <Ionicons name={icon} size={15} color={p.ink} />
+    </TouchableOpacity>
+  );
 
-        {/* Header */}
+  return (
+    <SafeAreaView style={[styles.container, { backgroundColor: p.page }]} edges={['left', 'right']}>
+      <View style={{ paddingTop: insets.top + 52, flex: 1 }}>
+        {/* 概览头 / 选择态头 */}
         <View style={styles.header}>
           {selectionMode ? (
             <>
-              <TouchableOpacity onPress={exitSelectionMode} hitSlop={HIT_SLOP}>
-                <Ionicons name="close" size={24} color={theme.textPrimary} />
+              <TouchableOpacity onPress={exitSelectionMode} hitSlop={HIT_SLOP} accessibilityLabel="close">
+                <Ionicons name="close" size={22} color={p.ink} />
               </TouchableOpacity>
-              <Text style={[styles.headerTitle, { color: theme.textPrimary }]}>
-                {selectedIds.size} selected
-              </Text>
-              <View style={styles.headerActions}>
-                <TouchableOpacity
-                  onPress={selectAll}
-                  style={[styles.headerButton, { backgroundColor: theme.surface, borderColor: theme.border }]}
-                >
-                  <Ionicons name="checkmark-done" size={20} color={theme.textPrimary} />
-                </TouchableOpacity>
-                <TouchableOpacity
-                  onPress={handleDeleteSelected}
-                  style={[styles.headerButton, { backgroundColor: theme.surface, borderColor: theme.border }]}
-                >
-                  <Ionicons name="trash" size={20} color="#ff4444" />
-                </TouchableOpacity>
+              <View style={{ flex: 1, marginLeft: space.inset }}>
+                <Text style={t2.pageTitle} numberOfLines={1}>
+                  {selectedIds.size} selected
+                </Text>
+                <Text style={[t2.subtitle, { marginTop: 2 }]}>
+                  {tracks.length} offline songs
+                </Text>
               </View>
+              {discBtn('checkmark-done', selectAll, 'select all')}
+              {discBtn('trash', handleDeleteSelected, 'delete selected')}
             </>
           ) : (
             <>
-              <Text style={[styles.headerTitle, { color: theme.textPrimary }]}>
-                {t('components.downloads')}
-                {tracks.length > 0 && (
-                  <Text style={[styles.trackCount, { color: theme.textSecondary }]}>
-                    {' '}({tracks.length})
-                  </Text>
-                )}
-              </Text>
-              <View style={styles.headerActions}>
-                <TouchableOpacity
-                  onPress={() => { setShowSearch(v => !v); setShowSortMenu(false); }}
-                  style={[styles.headerButton, { backgroundColor: theme.surface, borderColor: theme.border }]}
-                >
-                  <Ionicons name="search" size={20} color={theme.textPrimary} />
-                </TouchableOpacity>
-                <TouchableOpacity
-                  onPress={() => { setShowSortMenu(v => !v); setShowSearch(false); }}
-                  style={[styles.headerButton, { backgroundColor: theme.surface, borderColor: theme.border }]}
-                >
-                  <Ionicons name="filter" size={20} color={theme.textPrimary} />
-                </TouchableOpacity>
-                <TouchableOpacity
-                  onPress={handleShuffle}
-                  style={[styles.headerButton, { backgroundColor: theme.surface, borderColor: theme.border }]}
-                >
-                  <Ionicons name="shuffle" size={20} color={theme.textPrimary} />
-                </TouchableOpacity>
-                <TouchableOpacity
-                  onPress={handlePlayAll}
-                  style={[styles.headerButton, { backgroundColor: theme.surface, borderColor: theme.border }]}
-                >
-                  <Ionicons name="play" size={20} color={theme.accent} />
-                </TouchableOpacity>
+              <View style={{ flex: 1 }}>
+                <Text style={t2.pageTitle} numberOfLines={1}>
+                  {t('components.downloads')}
+                </Text>
+                <Text style={[t2.subtitle, { marginTop: 2 }]} numberOfLines={1}>
+                  {totalBytesKnown} songs · available offline
+                </Text>
               </View>
+              {discBtn('search', () => { setShowSearch((v) => !v); setShowSortMenu(false); }, 'search')}
+              {discBtn('funnel', () => { setShowSortMenu((v) => !v); setShowSearch(false); }, 'sort')}
+              {discBtn('shuffle', handleShuffle, 'shuffle')}
+              {discBtn('play', handlePlayAll, 'play all')}
             </>
           )}
         </View>
 
-        {/* Search bar */}
-        {showSearch && (
-          <View style={[styles.searchBar, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-            <Ionicons name="search" size={16} color={theme.textSecondary} style={{ marginRight: 8 }} />
+        {/* 搜索胶囊 */}
+        {showSearch ? (
+          <View style={[styles.searchBar, { backgroundColor: p.sheet }]}>
+            <Ionicons name="search" size={16} color={p.ink3} />
             <TextInput
               ref={searchInputRef}
               value={searchQuery}
               onChangeText={setSearchQuery}
-              placeholder="Search downloads..."
-              placeholderTextColor={theme.textSecondary}
-              style={[styles.searchInput, { color: theme.textPrimary }]}
+              placeholder="Search downloads"
+              placeholderTextColor={p.ink3}
+              style={{ flex: 1, marginLeft: 10, color: p.ink, fontSize: 15, fontWeight: '500', paddingVertical: 0 }}
               autoFocus
               returnKeyType="search"
             />
-            {searchQuery.length > 0 && (
-              <TouchableOpacity onPress={() => setSearchQuery('')} hitSlop={HIT_SLOP}>
-                <Ionicons name="close-circle" size={16} color={theme.textSecondary} />
+            {searchQuery.length > 0 ? (
+              <TouchableOpacity onPress={() => setSearchQuery('')} hitSlop={HIT_SLOP} accessibilityLabel="clear">
+                <Ionicons name="close" size={16} color={p.ink3} />
               </TouchableOpacity>
-            )}
+            ) : null}
           </View>
-        )}
+        ) : null}
 
-        {/* Sort menu */}
-        {showSortMenu && (
-          <View style={[styles.sortMenu, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-            {(Object.keys(SORT_LABELS) as SortKey[]).map(key => (
+        {/* 排序：sheet 面板 + 50 高行 */}
+        {showSortMenu ? (
+          <View style={[styles.sortMenu, { backgroundColor: p.sheet }]}>
+            {(Object.keys(SORT_LABELS) as SortKey[]).map((key) => (
               <TouchableOpacity
                 key={key}
                 onPress={() => { setSortKey(key); setShowSortMenu(false); }}
-                style={[
-                  styles.sortOption,
-                  sortKey === key && { backgroundColor: theme.accent + '22' },
-                ]}
+                style={{
+                  height: 50,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  paddingHorizontal: space.inset,
+                  borderRadius: 16,
+                }}
               >
-                <Text style={[styles.sortLabel, { color: sortKey === key ? theme.accent : theme.textPrimary }]}>
+                <Text style={[t2.rowTight, { flex: 1, color: sortKey === key ? p.ink : p.ink2 }]}>
                   {SORT_LABELS[key]}
                 </Text>
-                {sortKey === key && <Ionicons name="checkmark" size={16} color={theme.accent} />}
+                {sortKey === key ? (
+                  <View style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: p.accent, alignItems: 'center', justifyContent: 'center' }}>
+                    <Ionicons name="checkmark" size={11} color={p.onAccent} />
+                  </View>
+                ) : null}
               </TouchableOpacity>
             ))}
           </View>
-        )}
+        ) : null}
 
-        {/* Active filter chips */}
-        {(sortKey !== 'dateAdded' || searchQuery) && !showSearch && !showSortMenu && (
-          <View style={styles.activeFilters}>
+        {/* 生效中的筛选：白胶囊小标 */}
+        {(sortKey !== 'dateAdded' || searchQuery) && !showSearch && !showSortMenu ? (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: space.margin, marginBottom: 10 }}>
             {searchQuery ? (
-              <View style={[styles.filterChip, { backgroundColor: theme.accent + '22', borderColor: theme.accent }]}>
-                <Text style={[styles.filterChipText, { color: theme.accent }]}>&quot;{searchQuery}&quot;</Text>
-                <TouchableOpacity onPress={() => setSearchQuery('')} hitSlop={HIT_SLOP}>
-                  <Ionicons name="close" size={12} color={theme.accent} />
-                </TouchableOpacity>
-              </View>
+              <TouchableOpacity
+                onPress={() => setSearchQuery('')}
+                style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: p.key, borderRadius: radius.full, paddingHorizontal: 10, paddingVertical: 4 }}
+              >
+                <Text style={{ color: p.ink, fontSize: 12, fontWeight: '700' }}>&quot;{searchQuery}&quot;</Text>
+                <Ionicons name="close" size={12} color={p.ink2} style={{ marginLeft: 5 }} />
+              </TouchableOpacity>
             ) : null}
-            {sortKey !== 'dateAdded' && (
-              <View style={[styles.filterChip, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-                <Text style={[styles.filterChipText, { color: theme.textSecondary }]}>
-                  {SORT_LABELS[sortKey]}
-                </Text>
-                <TouchableOpacity onPress={() => setSortKey('dateAdded')} hitSlop={HIT_SLOP}>
-                  <Ionicons name="close" size={12} color={theme.textSecondary} />
-                </TouchableOpacity>
-              </View>
-            )}
+            {sortKey !== 'dateAdded' ? (
+              <TouchableOpacity
+                onPress={() => setSortKey('dateAdded')}
+                style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: p.key, borderRadius: radius.full, paddingHorizontal: 10, paddingVertical: 4 }}
+              >
+                <Text style={{ color: p.ink2, fontSize: 12, fontWeight: '700' }}>{SORT_LABELS[sortKey]}</Text>
+                <Ionicons name="close" size={12} color={p.ink2} style={{ marginLeft: 5 }} />
+              </TouchableOpacity>
+            ) : null}
           </View>
-        )}
+        ) : null}
 
-        {/* Content */}
-        {loading ? (
-          <ActivityIndicator size="large" color={theme.accent} style={{ marginTop: 40 }} />
-        ) : displayedTracks.length === 0 ? (
-          <View style={styles.emptyState}>
-            <Ionicons name="cloud-download-outline" size={52} color={theme.textSecondary} />
-            <Text style={[styles.emptyText, { color: theme.textSecondary }]}>
-              {searchQuery
-                ? `No results for "${searchQuery}"`
-                : t('components.no_offline_music')}
+        {/* 顶部一条：离线库的完成比例 */}
+        {tracks.length > 0 ? (
+          <View style={{ paddingHorizontal: space.margin, marginBottom: 10 }}>
+            <NotchedRail palette={p} progress={1} parts={7} height={3} gap={3} />
+            <Text style={[t2.meta, { marginTop: 6 }]}>
+              {tracks.length} of {tracks.length} saved for offline
             </Text>
+          </View>
+        ) : null}
+
+        {loading ? (
+          <ActivityIndicator color={p.ink} style={{ marginTop: 40 }} />
+        ) : displayedTracks.length === 0 ? (
+          <View style={{ alignItems: 'center', marginTop: 24, paddingHorizontal: space.margin }}>
+            {/* 空屏也必须有海报：一张 16:9 的离线海报 + 缺刻条，屏才不缺颜色 */}
+            <OnyxPoster
+              seed="offline-empty"
+              hue={hueFor('offline-empty')}
+              width={320}
+              height={180}
+              r={radius.stage}
+            />
+            <Text style={[t2.rowTitle, { marginTop: 18, textAlign: 'center' }]}>
+              {searchQuery ? `No results for "${searchQuery}"` : 'Nothing saved for offline yet'}
+            </Text>
+            <Text style={[t2.meta, { marginTop: 6, textAlign: 'center' }]}>
+              {searchQuery
+                ? 'Try a different title or artist.'
+                : 'Tap the download key on any track and it lands here, playable with no network.'}
+            </Text>
+            <View style={{ width: '100%', marginTop: 18 }}>
+              <NotchedRail palette={p} progress={0} parts={6} height={4} gap={4} />
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 7 }}>
+                <Text style={[t2.meta]}>0 saved</Text>
+                <Text style={[t2.meta]}>start with your Liked songs</Text>
+              </View>
+            </View>
+            <CapsuleButton
+              palette={p}
+              label="Open Liked songs"
+              icon="heart"
+              onPress={() => router.push('/library')}
+              style={{ marginTop: 20 }}
+            />
           </View>
         ) : (
           <FlatList
             data={displayedTracks}
             renderItem={renderItem}
             keyExtractor={keyExtractor}
-            contentContainerStyle={{ paddingBottom: 120 }}
+            contentContainerStyle={{ paddingBottom: 200 }}
             removeClippedSubviews
             maxToRenderPerBatch={10}
             windowSize={8}
             initialNumToRender={12}
-            getItemLayout={(_, index) => ({ length: 78, offset: 78 * index, index })}
+            showsVerticalScrollIndicator={false}
           />
         )}
       </View>
@@ -533,52 +486,27 @@ export default function DownloadsScreen() {
   );
 }
 
-
-
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  content: { flex: 1, paddingTop: 20, paddingHorizontal: 12 },
   header: {
-    flexDirection: 'row', alignItems: 'center',
-    justifyContent: 'space-between', marginBottom: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: space.margin,
+    marginBottom: 14,
   },
-  headerTitle: { fontSize: 22, fontWeight: 'bold' },
-  trackCount: { fontSize: 16, fontWeight: '400' },
-  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  headerButton: { padding: 8, borderRadius: 20, borderWidth: 1 },
   searchBar: {
-    flexDirection: 'row', alignItems: 'center',
-    borderWidth: 1, borderRadius: 12,
-    paddingHorizontal: 12, paddingVertical: 8, marginBottom: 10,
+    height: 46,
+    borderRadius: radius.full,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: space.xl,
+    marginHorizontal: space.margin,
+    marginBottom: 10,
   },
-  searchInput: { flex: 1, fontSize: 15, paddingVertical: 0 },
-  sortMenu: { borderWidth: 1, borderRadius: 12, marginBottom: 10, overflow: 'hidden' },
-  sortOption: {
-    flexDirection: 'row', alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16, paddingVertical: 12,
+  sortMenu: {
+    marginHorizontal: space.margin,
+    borderRadius: radius.row,
+    padding: 6,
+    marginBottom: 10,
   },
-  sortLabel: { fontSize: 15 },
-  activeFilters: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 10 },
-  filterChip: {
-    flexDirection: 'row', alignItems: 'center', gap: 6,
-    borderWidth: 1, borderRadius: 20, paddingHorizontal: 10, paddingVertical: 4,
-  },
-  filterChipText: { fontSize: 13 },
-  trackRow: {
-    flexDirection: 'row', alignItems: 'center',
-    borderWidth: 1, borderRadius: 12, marginBottom: 10, padding: 10,
-  },
-  albumArtWrapper: { position: 'relative', marginRight: 14 },
-  albumArt: { width: 54, height: 54, borderRadius: 8, backgroundColor: '#222' },
-  artOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    borderRadius: 8, alignItems: 'center', justifyContent: 'center',
-  },
-  info: { flex: 1, marginRight: 8 },
-  title: { fontSize: 15, fontWeight: '600', marginBottom: 2 },
-  artist: { fontSize: 13 },
-  iconButton: { padding: 6, borderRadius: 16 },
-  emptyState: { alignItems: 'center', marginTop: 60, gap: 16 },
-  emptyText: { fontSize: 15, textAlign: 'center' },
 });

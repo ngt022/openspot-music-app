@@ -13,13 +13,14 @@ interface ThemeModeContextValue {
 const STORAGE_KEY = 'openspot_theme_mode_v1';
 const ThemeModeContext = createContext<ThemeModeContextValue | undefined>(undefined);
 
+/** Onyx Chapters 是纯黑仪表盘：Auto 不再按时间在白天切成浅色，保持深色。 */
 function getAutoSchemeByTime(date: Date = new Date()): ResolvedScheme {
-  const hour = date.getHours();
-  return hour >= 7 && hour < 19 ? 'light' : 'dark';
+  void date;
+  return 'dark';
 }
 
 export function ThemeModeProvider({ children }: { children: React.ReactNode }) {
-  const [mode, setModeState] = useState<ThemeMode>('auto');
+  const [mode, setModeState] = useState<ThemeMode>('dark');
   const [tick, setTick] = useState(0);
 
   useEffect(() => {

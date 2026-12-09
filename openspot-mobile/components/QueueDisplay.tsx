@@ -1,24 +1,15 @@
-import React, { useMemo, useCallback, useRef, useEffect } from 'react';
-import {
-  View,
-  Text,
-  FlatList,
-  TouchableOpacity,
-  StyleSheet,
-  Modal,
-  FlatList as FlatListType,
-  useWindowDimensions,
-} from 'react-native';
-import { Image } from 'expo-image';
+import React, { useCallback, useMemo, useRef, useEffect } from 'react';
+import { View, Text, FlatList, TouchableOpacity, StyleSheet, Modal } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
-import { BlurView } from 'expo-blur';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Track } from '@/types/music';
 import { MusicAPI } from '@/lib/music-api';
 import { useLikedSongs } from '@/hooks/useLikedSongs';
-import { useColorScheme } from '@/hooks/useColorScheme';
 import { useTranslation } from 'react-i18next';
+import { hueFor, radius, space, useOnyx } from '@/theme/onyx';
+import { OnyxThumb } from '@/components/onyx/Poster';
+import { CapsuleButton, NotchedRail, onyxText } from '@/components/onyx/Controls';
 
 interface MusicQueueInterface {
   tracks: Track[];
@@ -38,252 +29,223 @@ interface QueueDisplayProps {
   currentTrack: Track | null;
 }
 
-export function QueueDisplay({
-  isOpen,
-  onClose,
-  musicQueue,
-  onTrackSelect,
-  currentTrack,
-}: QueueDisplayProps) {
-  const { isLiked, toggleLike } = useLikedSongs();
-  const { t } = useTranslation();
-  const colorScheme = useColorScheme();
-  const isDark = colorScheme !== 'light';
-  const flatListRef = useRef<FlatListType<Track>>(null);
-  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
-  const isLandscape = windowWidth > windowHeight;
+const ITEM_H = 74;
 
-  const theme = useMemo(
-    () => ({
-      base: isDark ? '#000000' : '#f5efe6',
-      glass: isDark ? 'rgba(255,255,255,0.08)' : 'transparent',
-      glassBorder: isDark ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.1)',
-      textPrimary: isDark ? '#ffffff' : '#1a1a1a',
-      textSecondary: isDark ? 'rgba(255,255,255,0.6)' : 'rgba(0,0,0,0.5)',
-      accent: isDark ? '#1DB954' : '#167c3a',
-      track: isDark ? 'rgba(255,255,255,0.2)' : 'rgba(0,0,0,0.15)',
-      icon: isDark ? '#ffffff' : '#1a1a1a',
-      disabled: isDark ? '#444' : '#ccc',
-    }),
-    [isDark]
-  );
+export function QueueDisplay({ isOpen, onClose, musicQueue, onTrackSelect, currentTrack }: QueueDisplayProps) {
+  const insets = useSafeAreaInsets();
+  const p = useOnyx();
+  const t2 = onyxText(p);
+  const { t } = useTranslation();
+  const { isLiked, toggleLike } = useLikedSongs();
+  const flatListRef = useRef<FlatList<Track>>(null);
 
   useEffect(() => {
     if (isOpen && musicQueue.tracks.length > 0) {
       const scrollIndex = Math.max(0, musicQueue.currentIndex - 3);
-      setTimeout(() => {
-        flatListRef.current?.scrollToIndex({
-          index: scrollIndex,
-          animated: true,
-          viewPosition: 0,
-        });
+      const timer = setTimeout(() => {
+        flatListRef.current?.scrollToOffset({ offset: scrollIndex * ITEM_H, animated: true });
       }, 100);
+      return () => clearTimeout(timer);
     }
+    return undefined;
   }, [isOpen, musicQueue.currentIndex, musicQueue.tracks.length]);
 
-  const renderTrackItem = useCallback(
+  const renderItem = useCallback(
     ({ item, index }: { item: Track; index: number }) => {
-      const isCurrentTrack = musicQueue.currentIndex === index;
-      const isTrackLiked = isLiked(item.id);
-
+      const isCurrent = musicQueue.currentIndex === index;
       return (
-        <TouchableOpacity
-          style={[
-            styles.trackItem,
-            isLandscape && styles.trackItemLandscape,
-            isCurrentTrack && [styles.currentTrackItem, { backgroundColor: theme.glass }],
-          ]}
-          onPress={() => onTrackSelect(item, index)}
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            paddingHorizontal: space.m,
+            paddingVertical: 9,
+            marginHorizontal: space.s,
+            borderRadius: 16,
+            backgroundColor: isCurrent ? p.sheet : p.transparent,
+          }}
         >
-          <View style={styles.trackNumber}>
-            <Text
-              style={[
-                styles.trackNumberText,
-                { color: theme.textSecondary },
-                isCurrentTrack && { color: theme.accent },
-              ]}
-            >
-              {index + 1}
-            </Text>
-          </View>
-
-          <Image
-            source={{ uri: MusicAPI.getOptimalImage(item.images) }}
-            style={styles.albumCover}
-            contentFit="cover"
-          />
-
-          <View style={styles.trackInfo}>
-            <Text
-              style={[
-                styles.trackTitle,
-                { color: theme.textPrimary },
-                isCurrentTrack && { color: theme.accent },
-              ]}
-              numberOfLines={1}
-            >
+          <TouchableOpacity onPress={() => onTrackSelect(item, index)} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel={item.title}>
+            <OnyxThumb
+              uri={MusicAPI.getOptimalImage(item.images)}
+              seed={item.id}
+              width={78}
+              height={44}
+              r={8}
+              dim={!isCurrent && index < musicQueue.currentIndex}
+            />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={{ flex: 1, marginLeft: space.inset }}
+            onPress={() => onTrackSelect(item, index)}
+            activeOpacity={0.8}
+            accessibilityRole="button"
+          >
+            <Text style={[t2.compact, { color: isCurrent ? p.ink : index < musicQueue.currentIndex ? p.ink2 : p.ink }]} numberOfLines={1}>
               {item.title}
             </Text>
-            <Text
-              style={[
-                styles.trackArtist,
-                { color: theme.textSecondary },
-                isCurrentTrack && { color: theme.accent },
-              ]}
-              numberOfLines={1}
-            >
-              {item.artist}
-            </Text>
-            <Text style={[styles.trackDuration, { color: theme.textSecondary }]}>
-              {MusicAPI.formatDuration((item.duration ?? 0) / 1000)} {/* ✅ fallback */}
-            </Text>
-          </View>
-
-          <View style={styles.trackActions}>
-            <TouchableOpacity
-              style={styles.actionButton}
-              onPress={() => musicQueue.moveQueueItem(index, Math.max(0, index - 1))}
-              disabled={index === 0}
-            >
-              <Ionicons
-                name="arrow-up"
-                size={18}
-                color={index === 0 ? theme.disabled : theme.textSecondary}
-              />
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.actionButton}
-              onPress={() =>
-                musicQueue.moveQueueItem(index, Math.min(musicQueue.tracks.length - 1, index + 1))
-              }
-              disabled={index === musicQueue.tracks.length - 1}
-            >
-              <Ionicons
-                name="arrow-down"
-                size={18}
-                color={index === musicQueue.tracks.length - 1 ? theme.disabled : theme.textSecondary}
-              />
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.actionButton} onPress={() => toggleLike(item)}>
-              <Ionicons
-                name={isTrackLiked ? 'heart' : 'heart-outline'}
-                size={20}
-                color={isTrackLiked ? theme.accent : theme.textSecondary}
-              />
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.actionButton} onPress={() => musicQueue.removeFromQueue(index)}>
-              <Ionicons name="close-circle-outline" size={20} color={theme.textSecondary} />
-            </TouchableOpacity>
-
-            {isCurrentTrack && (
-              <View style={styles.playingIndicator}>
-                <Ionicons name="volume-high" size={16} color={theme.accent} />
-              </View>
-            )}
-          </View>
-        </TouchableOpacity>
-      );
-    },
-    [theme, musicQueue, isLiked, toggleLike, onTrackSelect, isLandscape]
-  );
-
-  const renderHeader = () => (
-    <View style={[styles.header, isLandscape && styles.headerLandscape]}>
-      <LinearGradient
-        colors={
-          isDark
-            ? ['rgba(0,0,0,0.8)', 'rgba(0,0,0,0.95)']
-            : ['rgba(245,239,230,0.8)', 'rgba(245,239,230,0.95)']
-        }
-        style={[styles.headerGradient, isLandscape && styles.headerGradientLandscape]}
-      >
-        <View style={styles.headerContent}>
-          <TouchableOpacity style={[styles.closeButton, { backgroundColor: theme.glass }]} onPress={onClose}>
-            <Ionicons name="chevron-down" size={24} color={theme.icon} />
+            <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 2 }}>
+              <Text style={[t2.caps, { color: p.ink3, textTransform: 'uppercase' }]} numberOfLines={1}>
+                {item.artist}
+              </Text>
+              <Text style={[t2.meta, { marginLeft: 6, fontVariant: ['tabular-nums'] }]}>
+                {MusicAPI.formatDuration((item.duration ?? 0) / 1000)}
+              </Text>
+            </View>
           </TouchableOpacity>
 
-          <Text style={[styles.headerTitle, isLandscape && styles.headerTitleLandscape, { color: theme.textPrimary }]}>{t('components.queue')}</Text>
-          <Text style={[styles.headerSubtitle, isLandscape && styles.headerSubtitleLandscape, { color: theme.textSecondary }]}>
-            {musicQueue.tracks.length} {musicQueue.tracks.length !== 1 ? t('components.songs') : t('components.song')}
-          </Text>
+          <TouchableOpacity
+            onPress={() => musicQueue.moveQueueItem(index, Math.max(0, index - 1))}
+            disabled={index === 0}
+            hitSlop={6}
+            style={{ padding: 5 }}
+            accessibilityLabel="move up"
+          >
+            <Ionicons name="chevron-up" size={16} color={index === 0 ? p.lift : p.ink3} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() => musicQueue.moveQueueItem(index, Math.min(musicQueue.tracks.length - 1, index + 1))}
+            disabled={index === musicQueue.tracks.length - 1}
+            hitSlop={6}
+            style={{ padding: 5 }}
+            accessibilityLabel="move down"
+          >
+            <Ionicons
+              name="chevron-down"
+              size={16}
+              color={index === musicQueue.tracks.length - 1 ? p.lift : p.ink3}
+            />
+          </TouchableOpacity>
+          <TouchableOpacity onPress={() => toggleLike(item)} hitSlop={6} style={{ padding: 5 }} accessibilityLabel="like">
+            <Ionicons name={isLiked(item.id) ? 'heart' : 'heart-outline'} size={17} color={isLiked(item.id) ? p.ink : p.ink3} />
+          </TouchableOpacity>
+          <TouchableOpacity onPress={() => musicQueue.removeFromQueue(index)} hitSlop={6} style={{ padding: 5 }} accessibilityLabel="remove">
+            <Ionicons name="close" size={17} color={p.ink3} />
+          </TouchableOpacity>
         </View>
-      </LinearGradient>
-    </View>
-  );
-
-  const renderQueueControls = () => (
-    <View style={[styles.queueControls, isLandscape && styles.queueControlsLandscape, { borderBottomColor: theme.glassBorder }]}>
-      <TouchableOpacity
-        style={[
-          styles.controlButton,
-          { backgroundColor: theme.glass },
-          musicQueue.isShuffled && [styles.activeControlButton, { backgroundColor: theme.accent }],
-        ]}
-        onPress={musicQueue.toggleShuffle}
-      >
-        <Ionicons name="shuffle" size={20} color={musicQueue.isShuffled ? '#fff' : theme.textSecondary} />
-        <Text
-          style={[
-            styles.controlButtonText,
-            { color: theme.textSecondary },
-            musicQueue.isShuffled && styles.activeControlButtonText,
-          ]}
-        >
-          {t('components.shuffle')}
-        </Text>
-      </TouchableOpacity>
-
-      <TouchableOpacity style={[styles.controlButton, { backgroundColor: theme.glass }]} onPress={musicQueue.clearQueue}>
-        <Ionicons name="trash-outline" size={20} color={theme.textSecondary} />
-        <Text style={[styles.controlButtonText, { color: theme.textSecondary }]}>{t('components.clear')}</Text>
-      </TouchableOpacity>
-    </View>
-  );
-
-  const renderEmptyState = () => (
-    <View style={styles.emptyContainer}>
-      <Ionicons name="list-outline" size={64} color={theme.textSecondary} />
-      <Text style={[styles.emptyTitle, { color: theme.textPrimary }]}>{t('components.queue_empty')}</Text>
-      <Text style={[styles.emptySubtitle, { color: theme.textSecondary }]}>{t('components.queue_empty_hint')}</Text>
-    </View>
-  );
-
-  const getItemLayout = useCallback(
-    (_: any, index: number) => {
-      const itemHeight = isLandscape ? 54 : 70;
-      return {
-        length: itemHeight,
-        offset: itemHeight * index,
-        index,
-      };
+      );
     },
-    [isLandscape]
+    [musicQueue, isLiked, toggleLike, onTrackSelect, p, t2]
   );
+
+  const totalMs = useMemo(
+    () => musicQueue.tracks.reduce((a, b) => a + (b.duration || 0), 0),
+    [musicQueue.tracks]
+  );
+
+  const remaining = Math.max(0, musicQueue.tracks.length - (musicQueue.currentIndex + 1));
 
   return (
     <Modal visible={isOpen} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <View style={[styles.container, { backgroundColor: theme.base }]}>
-        <BlurView intensity={isDark ? 10 : 0} tint={isDark ? 'dark' : 'light'} style={styles.blurContainer}>
-          {renderHeader()}
-          {renderQueueControls()}
+      <View style={[styles.container, { backgroundColor: p.page, paddingTop: insets.top }]}>
+        {/* 抓手 + 居中头 */}
+        <View style={{ width: 38, height: 5, borderRadius: 3, backgroundColor: p.lift, alignSelf: 'center', marginTop: 8 }} />
 
-          {musicQueue.tracks.length === 0 ? (
-            renderEmptyState()
-          ) : (
-            <FlatList
-              ref={flatListRef}
-              data={musicQueue.tracks}
-              renderItem={renderTrackItem}
-              keyExtractor={(item) => item.id.toString()}
-              showsVerticalScrollIndicator={false}
-              contentContainerStyle={[styles.listContainer, isLandscape && styles.listContainerLandscape]}
-              getItemLayout={getItemLayout}
-              removeClippedSubviews={true}
-              maxToRenderPerBatch={10}
-              windowSize={5}
+        <View style={styles.header}>
+          <TouchableOpacity
+            onPress={onClose}
+            accessibilityRole="button"
+            accessibilityLabel="close"
+            style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: p.key, alignItems: 'center', justifyContent: 'center' }}
+          >
+            <Ionicons name="chevron-down" size={15} color={p.ink} />
+          </TouchableOpacity>
+          <View style={{ flex: 1, alignItems: 'center' }}>
+            <Text style={{ color: p.ink, fontSize: 18, fontWeight: '800', letterSpacing: -0.2 }}>{t('components.queue')}</Text>
+            <Text style={[t2.meta, { marginTop: 2 }]}>
+              {musicQueue.tracks.length} {musicQueue.tracks.length !== 1 ? t('components.songs') : t('components.song')} ·{' '}
+              {MusicAPI.formatDuration(Math.floor(totalMs / 1000))}
+            </Text>
+          </View>
+          <View style={{ width: 38, height: 38 }} />
+        </View>
+
+        {/* 队列整体位置：缺刻条说「第几个 / 共几个」 */}
+        {musicQueue.tracks.length > 0 ? (
+          <View style={{ paddingHorizontal: space.margin, marginTop: 6, marginBottom: 10 }}>
+            <NotchedRail
+              palette={p}
+              progress={(musicQueue.currentIndex + 1) / musicQueue.tracks.length}
+              parts={Math.max(3, Math.min(12, musicQueue.tracks.length))}
+              height={3}
+              gap={3}
             />
-          )}
-        </BlurView>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 7 }}>
+              <Text style={[t2.meta]}>
+                Track {musicQueue.currentIndex + 1} of {musicQueue.tracks.length}
+              </Text>
+              <Text style={[t2.meta]}>{remaining} left</Text>
+            </View>
+          </View>
+        ) : null}
+
+        {/* 两个方形键：着色开关 / 清空 */}
+        <View style={{ flexDirection: 'row', paddingHorizontal: space.margin, marginBottom: 8, gap: 8 }}>
+          <TouchableOpacity
+            onPress={musicQueue.toggleShuffle}
+            accessibilityRole="button"
+            accessibilityLabel="shuffle"
+            style={{
+              height: 38,
+              paddingHorizontal: 14,
+              borderRadius: radius.full,
+              backgroundColor: musicQueue.isShuffled ? p.accent : p.key,
+              flexDirection: 'row',
+              alignItems: 'center',
+            }}
+          >
+            <Ionicons name="shuffle" size={14} color={musicQueue.isShuffled ? p.onAccent : p.ink} />
+            <Text
+              style={{
+                marginLeft: 6,
+                fontSize: 12,
+                fontWeight: '700',
+                color: musicQueue.isShuffled ? p.onAccent : p.ink2,
+              }}
+            >
+              {t('components.shuffle')}
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={musicQueue.clearQueue}
+            accessibilityRole="button"
+            accessibilityLabel="clear queue"
+            style={{
+              height: 38,
+              paddingHorizontal: 14,
+              borderRadius: radius.full,
+              backgroundColor: p.key,
+              flexDirection: 'row',
+              alignItems: 'center',
+            }}
+          >
+            <Ionicons name="trash-outline" size={14} color={p.ink2} />
+            <Text style={{ marginLeft: 6, fontSize: 12, fontWeight: '700', color: p.ink2 }}>{t('components.clear')}</Text>
+          </TouchableOpacity>
+        </View>
+
+        {musicQueue.tracks.length === 0 ? (
+          <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 32 }}>
+            <View style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: p.key, alignItems: 'center', justifyContent: 'center' }}>
+              <Ionicons name="list" size={18} color={p.ink} />
+            </View>
+            <Text style={[t2.rowTitle, { marginTop: 14 }]}>{t('components.queue_empty')}</Text>
+            <Text style={[t2.meta, { marginTop: 6, textAlign: 'center' }]}>{t('components.queue_empty_hint')}</Text>
+          </View>
+        ) : (
+          <FlatList
+            ref={flatListRef}
+            data={musicQueue.tracks}
+            renderItem={renderItem}
+            keyExtractor={(item, i) => `${item.id}-${i}`}
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={{ paddingTop: 4, paddingBottom: 60 + insets.bottom }}
+            getItemLayout={(_, index) => ({ length: ITEM_H, offset: ITEM_H * index, index })}
+            removeClippedSubviews
+            maxToRenderPerBatch={10}
+            windowSize={5}
+          />
+        )}
       </View>
     </Modal>
   );
@@ -291,67 +253,11 @@ export function QueueDisplay({
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  blurContainer: { flex: 1 },
-  header: { paddingTop: 20, paddingBottom: 10 },
-  headerLandscape: { paddingTop: 8, paddingBottom: 4 },
-  headerGradient: { paddingVertical: 20 },
-  headerGradientLandscape: { paddingVertical: 12 },
-  headerContent: { alignItems: 'center' },
-  closeButton: {
-    position: 'absolute',
-    top: 0,
-    right: 20,
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  headerTitle: { fontSize: 24, fontWeight: 'bold', marginBottom: 8 },
-  headerTitleLandscape: { fontSize: 18, marginBottom: 4 },
-  headerSubtitle: { fontSize: 16 },
-  headerSubtitleLandscape: { fontSize: 14 },
-  queueControls: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    paddingHorizontal: 20,
-    paddingVertical: 16,
-    borderBottomWidth: 1,
-  },
-  queueControlsLandscape: {
-    paddingVertical: 8,
-  },
-  controlButton: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, paddingHorizontal: 12, borderRadius: 20 },
-  activeControlButton: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, paddingHorizontal: 12, borderRadius: 20 },
-  controlButtonText: { fontSize: 12, marginLeft: 6 },
-  activeControlButtonText: { fontSize: 12, marginLeft: 6 },
-  listContainer: { paddingVertical: 8 },
-  listContainerLandscape: { paddingVertical: 4 },
-  trackItem: {
+  header: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    borderRadius: 8,
-    marginVertical: 2,
-    marginHorizontal: 4,
+    paddingHorizontal: space.xl,
+    paddingTop: space.m,
+    paddingBottom: space.m,
   },
-  trackItemLandscape: {
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-  },
-  currentTrackItem: {},
-  trackNumber: { width: 24, alignItems: 'center', marginRight: 12 },
-  trackNumberText: { fontSize: 14 },
-  albumCover: { width: 40, height: 40, borderRadius: 4, marginRight: 12 },
-  trackInfo: { flex: 1, justifyContent: 'center' },
-  trackTitle: { fontSize: 14, fontWeight: '600', marginBottom: 2 },
-  trackArtist: { fontSize: 12, marginBottom: 2 },
-  trackDuration: { fontSize: 10 },
-  trackActions: { flexDirection: 'row', alignItems: 'center' },
-  actionButton: { padding: 8, marginLeft: 4 },
-  playingIndicator: { marginLeft: 8, padding: 4 },
-  emptyContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 32 },
-  emptyTitle: { fontSize: 20, fontWeight: 'bold', marginTop: 16, marginBottom: 8 },
-  emptySubtitle: { fontSize: 14, textAlign: 'center' },
 });

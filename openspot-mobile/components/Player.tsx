@@ -25,6 +25,10 @@ import { FullScreenPlayer } from './FullScreenPlayer';
 import { useLikedSongs } from '../hooks/useLikedSongs';
 import { useColorScheme } from '../hooks/useColorScheme';
 import { useTranslation } from 'react-i18next';
+import { OnyxThumb } from './onyx/Poster';
+import { Disc, NotchedRail, onyxText } from './onyx/Controls';
+import { fmtMs } from './onyx/Rows';
+import { useOnyx, space } from '@/theme/onyx';
 
 interface PlayerProps {
   track: Track | null;
@@ -54,20 +58,8 @@ export function Player({
   const lastTrackIdRef = useRef<string | number | null>(null);
   const colorScheme = useColorScheme();
   const isDark = colorScheme !== 'light';
-  const theme = useMemo(
-    () => ({
-      card: isDark ? '#181a1f' : '#fffaf2',
-      cardSubtle: isDark ? '#222733' : '#efe4d6',
-      textPrimary: isDark ? '#ffffff' : '#2d2219',
-      textSecondary: isDark ? '#b9c0d6' : '#7a6251',
-      icon: isDark ? '#ffffff' : '#2d2219',
-      accent: isDark ? '#1DB954' : '#167c3a',
-      progressBg: isDark ? 'rgba(255,255,255,0.18)' : 'rgba(45,34,25,0.18)',
-      progressFill: isDark ? '#ffffff' : '#2d2219',
-      border: isDark ? '#2a2f3a' : '#e4d5c5',
-    }),
-    [isDark]
-  );
+  const palette = useOnyx();
+  const tx = onyxText(palette);
   const [position, setPosition] = useState(0);
   const [duration, setDuration] = useState(0);
   const [volume, setVolume] = useState(1.0);
@@ -682,127 +674,125 @@ export function Player({
 
   if (!track) return null;
 
-  
+  const progress = duration > 0 ? Math.min(1, position / duration) : 0;
+
   return (
     <>
-      <View style={styles.cardroot}>
-        <View style={[styles.cardContainer, { backgroundColor: theme.card, borderColor: theme.border }]}>
+      {/* Now Bar —— 正在进行的那个东西，钉在顶部：sheet 面 + 78×44 海报 + 38 白盘 + 迷你缺刻条 */}
+      <View style={{ marginHorizontal: space.inset, backgroundColor: palette.sheet, borderRadius: 20, paddingHorizontal: space.inset, paddingVertical: space.m }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <TouchableOpacity activeOpacity={0.86} onPress={() => setIsFullScreenOpen(true)} accessibilityRole="button" accessibilityLabel={track.title}>
+            <OnyxThumb uri={MusicAPI.getOptimalImage(track.images)} seed={track.id} width={78} height={44} r={8} />
+          </TouchableOpacity>
           <TouchableOpacity
-            style={styles.cardTouchable}
-            activeOpacity={0.85}
+            style={{ flex: 1, marginLeft: space.inset, paddingRight: 8 }}
+            activeOpacity={0.86}
             onPress={() => setIsFullScreenOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel={`${track.title} ${track.artist}`}
           >
-            <Image
-              source={{ uri: MusicAPI.getOptimalImage(track.images) }}
-              style={styles.cardAlbumArt}
-              contentFit="cover"
-            />
-            <View style={styles.cardInfoArea}>
-              <Text style={[styles.cardTitle, { color: theme.textPrimary }]} numberOfLines={1}>
-                {track.title}
-              </Text>
-              <Text style={[styles.cardArtist, { color: theme.textSecondary }]} numberOfLines={1}>
+            <Text style={[tx.compact, { color: palette.ink }]} numberOfLines={1}>
+              {track.title}
+            </Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 2 }}>
+              <Text style={[tx.meta, { color: palette.ink2, flexShrink: 1 }]} numberOfLines={1}>
                 {track.artist}
+              </Text>
+              <Text style={[tx.meta, { color: palette.ink3, marginLeft: 6, fontVariant: ['tabular-nums'] }]}>
+                {duration > 0 ? `· ${fmtMs(position)} / ${fmtMs(duration)}` : ''}
               </Text>
             </View>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.cardIconButton} onPress={() => toggleLike(track)} activeOpacity={0.7}>
+          <TouchableOpacity onPress={() => toggleLike(track)} hitSlop={8} accessibilityRole="button" accessibilityLabel="like" style={{ marginRight: 6, padding: 4 }}>
             <Ionicons
               name={isLiked(track.id) ? 'heart' : 'heart-outline'}
-              size={24}
-              color={isLiked(track.id) ? theme.accent : theme.icon}
+              size={19}
+              color={isLiked(track.id) ? palette.ink : palette.ink2}
             />
           </TouchableOpacity>
-          <TouchableOpacity style={styles.cardIconButton} onPress={onQueueToggle} activeOpacity={0.7}>
-            <Ionicons name="list" size={24} color={theme.icon} />
+          <TouchableOpacity onPress={onQueueToggle} hitSlop={8} accessibilityRole="button" accessibilityLabel="queue" style={{ marginRight: 8, padding: 4 }}>
+            <Ionicons name="list" size={19} color={palette.ink2} />
           </TouchableOpacity>
-          <TouchableOpacity style={styles.cardIconButton} onPress={handlePlayPause} activeOpacity={0.7}>
-            <Ionicons name={isPlaying ? 'pause' : 'play'} size={28} color={theme.icon} />
-          </TouchableOpacity>
-        </View>
-        <View style={[styles.whiteProgressBarBg, { backgroundColor: theme.progressBg }]}>
-          <View
-            style={[
-              styles.whiteProgressBarFill,
-              {
-                backgroundColor: theme.progressFill,
-                width: duration > 0 ? `${(position / duration) * 100}%` : '0%',
-              },
-            ]}
+          <Disc
+            palette={palette}
+            variant="accent"
+            size={38}
+            iconSize={14}
+            icon={isPlaying ? 'pause' : 'play'}
+            onPress={handlePlayPause}
+            accessibilityLabel={isPlaying ? 'pause' : 'play'}
           />
+        </View>
+        <View style={{ marginTop: 9 }}>
+          <NotchedRail palette={palette} progress={progress} parts={6} height={3} gap={3} />
         </View>
       </View>
 
-      {/* Download Modal */}
+      {/* Download / Share sheet：黑 62% 遮罩 + 30 圆角 sheet */}
       <Modal visible={isDownloadModalOpen} transparent animationType="fade" onRequestClose={handleCloseDownloadModal}>
         <View style={styles.modalOverlay}>
-          <View style={styles.downloadModal}>
-            <LinearGradient colors={['#1a1a1a', '#2a2a2a']} style={styles.modalGradient}>
-              <View style={styles.modalHeader}>
-                <Ionicons name="download" size={24} color="#1DB954" />
-                <Text style={styles.modalTitle}>{shareMode ? t('player.share') : t('components.download')}</Text>
-                <TouchableOpacity style={styles.closeButton} onPress={handleCloseDownloadModal}>
-                  <Ionicons name="close" size={20} color="#888" />
-                </TouchableOpacity>
+          <View style={[styles.downloadModal, { backgroundColor: palette.sheet }]}>
+            <View style={styles.modalHeader}>
+              <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: palette.key, alignItems: 'center', justifyContent: 'center' }}>
+                <Ionicons name={shareMode ? 'share-outline' : 'arrow-down'} size={15} color={palette.ink} />
               </View>
-              <View style={styles.modalContent}>
-                <View style={styles.trackInfo}>
-                  <Image
-                    source={{ uri: MusicAPI.getOptimalImage(track.images) }}
-                    style={styles.modalAlbumArt}
-                    contentFit="cover"
-                  />
-                  <View style={styles.trackDetails}>
-                    <Text style={styles.trackTitle} numberOfLines={1}>
-                      {track.title}
-                    </Text>
-                    <Text style={styles.trackArtist} numberOfLines={1}>
-                      {track.artist}
-                    </Text>
+              <Text style={[tx.section, { flex: 1, textAlign: 'center' }]}>
+                {shareMode ? t('player.share') : t('components.download')}
+              </Text>
+              <TouchableOpacity onPress={handleCloseDownloadModal} hitSlop={10} accessibilityRole="button" accessibilityLabel="close">
+                <Ionicons name="close" size={18} color={palette.ink3} />
+              </TouchableOpacity>
+            </View>
+
+            <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: space.xl }}>
+              <OnyxThumb uri={MusicAPI.getOptimalImage(track.images)} seed={track.id} width={78} height={44} r={8} />
+              <View style={{ flex: 1, marginLeft: space.inset }}>
+                <Text style={tx.rowTight} numberOfLines={1}>{track.title}</Text>
+                <Text style={[tx.meta, { marginTop: 2 }]} numberOfLines={1}>{track.artist}</Text>
+              </View>
+            </View>
+
+            <View style={{ alignItems: 'center' }}>
+              {downloadStatus === 'idle' && <Text style={[tx.meta, { marginBottom: 10 }]}>{t('components.preparing_download')}</Text>}
+
+              {downloadStatus === 'downloading' && (
+                <>
+                  <Text style={[tx.tileFigure, { fontVariant: ['tabular-nums'] }]}>{downloadProgress}%</Text>
+                  <Text style={[tx.caps, { color: palette.ink3, marginTop: 4, marginBottom: 14, textTransform: 'none', letterSpacing: 0 }]}>
+                    {t('components.downloading')}
+                  </Text>
+                  <NotchedRail palette={palette} progress={downloadProgress / 100} parts={10} height={4} gap={4} />
+                </>
+              )}
+
+              {downloadStatus === 'success' && (
+                <>
+                  <View style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: palette.accent, alignItems: 'center', justifyContent: 'center', marginBottom: 10 }}>
+                    <Ionicons name="checkmark" size={20} color={palette.onAccent} />
                   </View>
-                </View>
-                <View style={styles.statusContainer}>
-                  {downloadStatus === 'idle' && (
-                    <Text style={styles.statusText}>{t('components.preparing_download')}</Text>
-                  )}
-                  {downloadStatus === 'downloading' && (
-                    <>
-                      <ActivityIndicator size="large" color="#1DB954" style={styles.spinner} />
-                      <Text style={styles.statusText}>{t('components.downloading')}</Text>
-                      <Text style={styles.statusText}>{t('components.download_hint')}</Text>
-                      <View style={styles.downloadProgressContainer}>
-                        <View style={styles.downloadProgressBar}>
-                          <View style={[styles.progressFillBar, { width: `${downloadProgress}%` }]} />
-                        </View>
-                        <Text style={styles.progressText}>{downloadProgress}%</Text>
-                      </View>
-                    </>
-                  )}
-                  {downloadStatus === 'success' && (
-                    <>
-                      <Ionicons name="checkmark-circle" size={48} color="#1DB954" style={styles.successIcon} />
-                      <Text style={styles.successText}>{t('components.download_complete')}</Text>
-                    </>
-                  )}
-                  {downloadStatus === 'error' && (
-                    <>
-                      <Ionicons name="alert-circle" size={48} color="#ff4444" style={styles.errorIcon} />
-                      <Text style={styles.errorText}>{t('components.download_failed')}</Text>
-                      <Text style={styles.errorSubtext}>{downloadError}</Text>
-                      <TouchableOpacity
-                        style={styles.retryButton}
-                        onPress={() => {
-                          handleCloseDownloadModal();
-                          setTimeout(() => handleShare(), 300);
-                        }}
-                      >
-                        <Text style={styles.retryButtonText}>{t('components.try_again')}</Text>
-                      </TouchableOpacity>
-                    </>
-                  )}
-                </View>
-              </View>
-            </LinearGradient>
+                  <Text style={[tx.rowTitle]}>{t('components.download_complete')}</Text>
+                </>
+              )}
+
+              {downloadStatus === 'error' && (
+                <>
+                  <View style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: palette.key, alignItems: 'center', justifyContent: 'center', marginBottom: 10 }}>
+                    <Ionicons name="alert" size={18} color={palette.ink} />
+                  </View>
+                  <Text style={tx.rowTitle}>{t('components.download_failed')}</Text>
+                  <Text style={[tx.meta, { textAlign: 'center', marginTop: 6, marginBottom: 14 }]}>{downloadError}</Text>
+                  <TouchableOpacity
+                    onPress={() => {
+                      handleCloseDownloadModal();
+                      setTimeout(() => handleShare(), 300);
+                    }}
+                    style={{ height: 44, paddingHorizontal: 22, borderRadius: 999, backgroundColor: palette.accent, alignItems: 'center', justifyContent: 'center' }}
+                  >
+                    <Text style={{ color: palette.onAccent, fontSize: 15, fontWeight: '800' }}>{t('components.try_again')}</Text>
+                  </TouchableOpacity>
+                </>
+              )}
+            </View>
           </View>
         </View>
       </Modal>
@@ -831,261 +821,23 @@ export function Player({
   );
 }
 
-
 const styles = StyleSheet.create({
-  cardContainer: {
-    width: '100%',
-    backgroundColor: '#1a2341',
-    borderRadius: 16,
-    borderWidth: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    marginBottom: 8,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.12,
-    shadowRadius: 4,
-    elevation: 2,
-  },
-  cardTouchable: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flex: 1,
-  },
-  cardAlbumArt: {
-    width: 54,
-    height: 54,
-    borderRadius: 8,
-    marginRight: 14,
-    backgroundColor: '#222',
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: '#222',
-  },
-  cardInfoArea: {
-    flex: 1,
-    justifyContent: 'center',
-  },
-  cardTitle: {
-    color: '#fff',
-    fontSize: 18,
-    fontWeight: 'bold',
-    marginBottom: 2,
-  },
-  cardArtist: {
-    color: '#bfc8e6',
-    fontSize: 15,
-    fontWeight: '400',
-    marginBottom: 2,
-  },
-  cardIconButton: {
-    marginLeft: 12,
-    padding: 8,
-    borderRadius: 16,
-  },
   modalOverlay: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: 'rgba(0,0,0,0.7)',
+    backgroundColor: 'rgba(0,0,0,0.62)',
+    paddingHorizontal: space.margin,
   },
   downloadModal: {
-    width: '85%',
-    maxWidth: 360,
-    borderRadius: 10,
-    overflow: 'hidden',
-    elevation: 10,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
-  },
-  modalGradient: {
-    padding: 20,
+    width: '100%',
+    maxWidth: 380,
+    borderRadius: 30,
+    padding: space.xxl,
   },
   modalHeader: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 15,
-  },
-  modalTitle: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    color: '#fff',
-    flex: 1,
-    textAlign: 'center',
-  },
-  closeButton: {
-    padding: 5,
-  },
-  modalContent: {
-    paddingVertical: 10,
-  },
-  trackInfo: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 15,
-  },
-  modalAlbumArt: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    marginRight: 10,
-  },
-  trackDetails: {
-    flex: 1,
-  },
-  trackTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: '#fff',
-    marginBottom: 2,
-  },
-  trackArtist: {
-    fontSize: 14,
-    color: '#888',
-  },
-  statusContainer: {
-    alignItems: 'center',
-    marginTop: 10,
-  },
-  statusText: {
-    fontSize: 16,
-    color: '#888',
-    marginBottom: 10,
-  },
-  spinner: {
-    marginBottom: 10,
-  },
-  downloadProgressContainer: {
-    alignItems: 'center',
-  },
-  downloadProgressBar: {
-    width: '100%',
-    height: 8,
-    backgroundColor: '#333',
-    borderRadius: 4,
-    overflow: 'hidden',
-    marginBottom: 5,
-  },
-  progressFillBar: {
-    height: '100%',
-    backgroundColor: '#1DB954',
-    borderRadius: 4,
-  },
-  progressText: {
-    fontSize: 14,
-    color: '#888',
-  },
-  successIcon: {
-    marginBottom: 10,
-  },
-  successText: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    color: '#1DB954',
-    marginBottom: 5,
-  },
-  successSubtext: {
-    fontSize: 14,
-    color: '#888',
-    textAlign: 'center',
-  },
-  errorIcon: {
-    marginBottom: 10,
-  },
-  errorText: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    color: '#ff4444',
-    marginBottom: 5,
-  },
-  errorSubtext: {
-    fontSize: 14,
-    color: '#888',
-    textAlign: 'center',
-    marginBottom: 15,
-  },
-  retryButton: {
-    backgroundColor: '#1DB954',
-    paddingVertical: 10,
-    paddingHorizontal: 20,
-    borderRadius: 8,
-  },
-  retryButtonText: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: 'bold',
-    textAlign: 'center',
-  },
-  visualProgressBarContainer: {
-    width: '100%',
-    height: 5,
-    backgroundColor: 'transparent',
-    margin: 0,
-    padding: 0,
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    zIndex: 10,
-  },
-  visualProgressBarBg: {
-    width: '100%',
-    height: 5,
-    backgroundColor: '#222',
-    borderRadius: 0,
-    overflow: 'hidden',
-    margin: 0,
-    padding: 0,
-  },
-  visualProgressBarFill: {
-    height: 10,
-    backgroundColor: '#1DB954',
-    borderRadius: 0,
-    margin: 0,
-    padding: 0,
-  },
-  songTitleContainer: {
-    width: '100%',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 18,
-    marginBottom: 8,
-  },
-  songTitleText: {
-    color: '#fff',
-    fontSize: 18,
-    fontWeight: 'bold',
-    textAlign: 'center',
-    width: '100%',
-    letterSpacing: 0.2,
-  },
-  whiteProgressBarBg: {
-    marginHorizontal: 8,
-    height: 4,
-    backgroundColor: '#fff',
-    opacity: 0.18,
-    borderBottomLeftRadius: 16,
-    borderBottomRightRadius: 16,
-    overflow: 'hidden',
-    marginTop: -4,
-    marginBottom: 0,
-  },
-  whiteProgressBarFill: {
-    height: 4,
-    backgroundColor: '#fff',
-    opacity: 1,
-    borderBottomLeftRadius: 0,
-    borderBottomRightRadius: 0,
-  },
-  cardroot: {
-    width: '100%',
-    backgroundColor: 'transparent',
-    borderRadius: 16,
-    flexDirection: 'column',
+    marginBottom: space.xl,
   },
 });

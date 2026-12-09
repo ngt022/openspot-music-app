@@ -2,7 +2,7 @@ import axios, { isAxiosError } from 'axios';
 import CryptoJS from 'crypto-js';
 import { SearchResponse, SearchParams, Track, Album, Artist, PlaylistSearchItem } from '../types/music';
 
-const JIO_SAAVN_API_URL = process.env.EXPO_PUBLIC_API_BASE_URL;
+const JIO_SAAVN_API_URL = process.env.EXPO_PUBLIC_API_BASE_URL ?? '';
 
 const USER_AGENTS = [
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',

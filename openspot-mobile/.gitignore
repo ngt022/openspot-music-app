@@ -95,3 +95,6 @@ credentials.json
 *.apk
 
 eas.json
+# Expo export output (verification bundles)
+dist-*/
+

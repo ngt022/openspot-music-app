@@ -4,22 +4,23 @@ import { PlaylistStorage } from './playlist-storage';
 
 const SPOTIFY_FETCHER_DOMAIN = process.env.EXPO_PUBLIC_SPOTIFY_FETCHER_DOMAIN;
 
-if (!SPOTIFY_FETCHER_DOMAIN) {
-  throw new Error('EXPO_PUBLIC_SPOTIFY_FETCHER_DOMAIN env var is not set');
-}
-
-const SPOTIFY_FETCHER_URL = `https://api.${SPOTIFY_FETCHER_DOMAIN}.com/v2/Transfer`;
+/**
+ * 不再在模块顶层 throw：那个位置一旦缺环境变量，导入本模块的整屏都会白。
+ * 改成真正调用导入时才报错，界面把错误当普通失败处理。
+ */
+const SPOTIFY_FETCHER_URL = SPOTIFY_FETCHER_DOMAIN ? `https://api.${SPOTIFY_FETCHER_DOMAIN}.com/v2/Transfer` : '';
 const SPOTIFY_FETCHER_TOKEN_URL = 'https://raw.githubusercontent.com/BlackHatDevX/openspot-config/refs/heads/main/spotify-playlist-token.json';
+
+export const isSpotifyImportConfigured = (): boolean => !!SPOTIFY_FETCHER_DOMAIN;
 
 const SPOTIFY_FETCHER_HEADERS: Record<string, string> = {
   'Accept': '*/*',
   'Content-Type': 'application/json',
   'Accept-Language': 'en-US,en;q=0.7',
-  'Origin': `https://www.${SPOTIFY_FETCHER_DOMAIN}.com`,
-  'Referer': `https://www.${SPOTIFY_FETCHER_DOMAIN}.com/`,
+  'Origin': `https://www.${SPOTIFY_FETCHER_DOMAIN ?? ''}.com`,
+  'Referer': `https://www.${SPOTIFY_FETCHER_DOMAIN ?? ''}.com/`,
   'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/148.0.0.0 Safari/537.36',
-  'x-original-URL': `https://www.${SPOTIFY_FETCHER_DOMAIN}.com/transfer/spotify-to-file`,
-  'Cookie': 'ttune=CIKLZkA%22kvvNs]mvkswo[IHIZkA%22kvvNs]mvkswo[M_QeSMrkxqo]IF; PHPSESSID=nk86nb127ufvqlk4pv1f93dslv; TMM_Unique_Cross=X5BOG2LK94NZKMWFYLZH5KYUUNXXVMDFIAEBAIHB',
+  'x-original-URL': `https://www.${SPOTIFY_FETCHER_DOMAIN ?? ''}.com/transfer/spotify-to-file`,
 };
 
 async function getSpotifyFetcherToken(): Promise<string> {
@@ -36,6 +37,10 @@ export async function importSpotifyPlaylist(
   playlistName: string,
   onProgress?: (msg: string, current?: number, total?: number) => void
 ): Promise<{ success: boolean; matched: number; total: number }> {
+  if (!SPOTIFY_FETCHER_DOMAIN) {
+    onProgress?.('Spotify import is not configured in this build.');
+    return { success: false, matched: 0, total: 0 };
+  }
   onProgress?.('Fetching playlist...');
 
   const account = await getSpotifyFetcherToken();

@@ -9,97 +9,28 @@ import {
   StatusBar,
   BackHandler,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { MusicAPI } from '@/lib/music-api';
 import { Track } from '@/types/music';
-import { MusicPlayerContext } from '../../_layout';
+import { MusicPlayerContext } from '@/lib/player-context';
 import { useLikedSongs } from '@/hooks/useLikedSongs';
-import { useColorScheme } from '@/hooks/useColorScheme';
+import { hueFor, radius, space, useOnyx } from '@/theme/onyx';
+import { OnyxThumb } from '@/components/onyx/Poster';
+import { CapsuleButton, NotchedRail, SquareKey, onyxText } from '@/components/onyx/Controls';
+import { CentredHeader, MediaRow, SectionHead } from '@/components/onyx/Rows';
 
 type MediaType = 'album' | 'artist' | 'playlist';
 
-interface TrackListItemProps {
-  item: Track;
-  index: number;
-  isCurrentTrack: boolean;
-  isPlaying: boolean;
-  theme: any;
-  tracks: Track[];
-  onTrackSelect: (track: Track, tracks: Track[], index: number) => void;
-  onToggleLike: (track: Track) => void;
-  onAddToQueue: (track: Track) => void;
-  isLiked: boolean;
-}
-
-const TrackListItem = React.memo(({ item, index, isCurrentTrack, isPlaying, theme, tracks, onTrackSelect, onToggleLike, onAddToQueue, isLiked }: TrackListItemProps) => {
-  const handlePress = useCallback(() => {
-    onTrackSelect(item, tracks, index);
-  }, [item, tracks, index, onTrackSelect]);
-
-  const handleLike = useCallback(() => {
-    onToggleLike(item);
-  }, [item, onToggleLike]);
-
-  const handleQueue = useCallback(() => {
-    onAddToQueue(item);
-  }, [item, onAddToQueue]);
-
-  return (
-    <TouchableOpacity style={[styles.trackItem, { backgroundColor: theme.glass }]} onPress={handlePress}>
-      <Image
-        source={{ uri: MusicAPI.getOptimalImage(item.images) }}
-        style={styles.trackCover}
-        contentFit="cover"
-      />
-      <View style={styles.trackInfo}>
-        <Text style={[styles.trackTitle, { color: theme.textPrimary }, isCurrentTrack && { color: theme.accent }]} numberOfLines={1}>
-          {item.title}
-        </Text>
-        <Text style={[styles.trackArtist, { color: theme.textSecondary }, isCurrentTrack && { color: theme.accent }]} numberOfLines={1}>
-          {item.artist}
-        </Text>
-      </View>
-      <TouchableOpacity style={styles.iconButton} onPress={handleLike}>
-        <Ionicons
-          name={isLiked ? 'heart' : 'heart-outline'}
-          size={20}
-          color={isLiked ? theme.accent : theme.textSecondary}
-        />
-      </TouchableOpacity>
-      <TouchableOpacity style={styles.iconButton} onPress={handleQueue}>
-        <Ionicons
-          name="add-circle-outline"
-          size={20}
-          color={theme.textSecondary}
-        />
-      </TouchableOpacity>
-      <TouchableOpacity style={styles.iconButton} onPress={handlePress}>
-        <Ionicons
-          name={isCurrentTrack && isPlaying ? 'pause' : 'play'}
-          size={20}
-          color={isCurrentTrack ? theme.accent : theme.textSecondary}
-        />
-      </TouchableOpacity>
-    </TouchableOpacity>
-  );
-}, (prevProps, nextProps) => {
-  return (
-    prevProps.isCurrentTrack === nextProps.isCurrentTrack &&
-    prevProps.isPlaying === nextProps.isPlaying &&
-    prevProps.isLiked === nextProps.isLiked &&
-    prevProps.item.id === nextProps.item.id &&
-    prevProps.index === nextProps.index
-  );
-});
-
 export default function MediaDetailsScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const p = useOnyx();
+  const t2 = onyxText(p);
   const params = useLocalSearchParams<{
     type?: string;
     id?: string;
@@ -128,22 +59,8 @@ export default function MediaDetailsScreen() {
   const { handleTrackSelect, musicQueue, currentTrack, isPlaying } = useContext(MusicPlayerContext);
   const { isLiked, toggleLike } = useLikedSongs();
   const { t } = useTranslation();
-  const colorScheme = useColorScheme();
-  const isDark = colorScheme !== 'light';
-  const theme = useMemo(
-    () => ({
-      base: isDark ? '#000000' : '#f5efe6',
-      glass: isDark ? 'rgba(255,255,255,0.08)' : 'transparent',
-      glassBorder: isDark ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.1)',
-      textPrimary: isDark ? '#ffffff' : '#1a1a1a',
-      textSecondary: isDark ? 'rgba(255,255,255,0.6)' : 'rgba(0,0,0,0.5)',
-      accent: isDark ? '#1DB954' : '#167c3a',
-      track: isDark ? 'rgba(255,255,255,0.2)' : 'rgba(0,0,0,0.15)',
-      icon: isDark ? '#ffffff' : '#1a1a1a',
-      disabled: isDark ? '#444' : '#ccc',
-    }),
-    [isDark]
-  );
+
+  const hue = useMemo(() => hueFor(mediaId || title), [mediaId, title]);
 
   useEffect(() => {
     let isMounted = true;
@@ -226,13 +143,10 @@ export default function MediaDetailsScreen() {
       await AsyncStorage.removeItem(savedKey);
       setIsSaved(false);
     } else {
-      await AsyncStorage.setItem(savedKey, JSON.stringify({
-        type: mediaType,
-        id: mediaId,
-        title,
-        image: coverImage,
-        totalSongs,
-      }));
+      await AsyncStorage.setItem(
+        savedKey,
+        JSON.stringify({ type: mediaType, id: mediaId, title, image: coverImage, totalSongs })
+      );
       setIsSaved(true);
     }
   };
@@ -242,13 +156,14 @@ export default function MediaDetailsScreen() {
     setIsLoadingMore(true);
     const nextPage = artistPage + 1;
     try {
-      const result = mediaType === 'artist'
-        ? await MusicAPI.getArtistSongs(mediaId, nextPage)
-        : await MusicAPI.getPlaylistSongsPaginated(mediaId, nextPage);
+      const result =
+        mediaType === 'artist'
+          ? await MusicAPI.getArtistSongs(mediaId, nextPage)
+          : await MusicAPI.getPlaylistSongsPaginated(mediaId, nextPage);
       if (result.tracks.length > 0) {
         setTracks((prev) => {
-          const existingIds = new Set(prev.map((t) => t.id));
-          const newTracks = result.tracks.filter((t) => !existingIds.has(t.id));
+          const existingIds = new Set(prev.map((tr) => tr.id));
+          const newTracks = result.tracks.filter((tr) => !existingIds.has(tr.id));
           const merged = [...prev, ...newTracks];
           if (totalSongs > 0) {
             setHasMoreSongs(merged.length < totalSongs);
@@ -261,8 +176,8 @@ export default function MediaDetailsScreen() {
       } else {
         setHasMoreSongs(false);
       }
-    } catch (error) {
-      console.error('Failed to load more songs:', error);
+    } catch (err) {
+      console.error('Failed to load more songs:', err);
     } finally {
       setIsLoadingMore(false);
     }
@@ -270,7 +185,7 @@ export default function MediaDetailsScreen() {
 
   const handleBackPress = useCallback(() => {
     if (fromPath) {
-      router.replace(fromPath as any);
+      router.replace(fromPath as never);
       return;
     }
     router.back();
@@ -292,247 +207,180 @@ export default function MediaDetailsScreen() {
     }, [handleBackPress, mediaType, mediaId])
   );
 
-  const renderTrackItem = useCallback(({ item, index }: { item: Track; index: number }) => {
-    const isCurrentTrack = currentTrack?.id === item.id;
+  const renderTrackItem = useCallback(
+    ({ item, index }: { item: Track; index: number }) => {
+      const isCurrent = currentTrack?.id === item.id;
+      return (
+        <MediaRow
+          palette={p}
+          compactThumb={112}
+          title={item.title}
+          owner={item.artist}
+          meta={`${String(index + 1).padStart(2, '0')} · ${MusicAPI.formatDuration((item.duration || 0) / 1000)}`}
+          thumbUri={MusicAPI.getOptimalImage(item.images)}
+          seed={item.id}
+          current={isCurrent}
+          tagLabel={isCurrent ? (isPlaying ? 'Playing' : 'Paused') : undefined}
+          onPress={() => handleTrackSelect(item, tracks, index)}
+          trailingIcon={isLiked(item.id) ? 'heart' : 'heart-outline'}
+          onTrailingPress={() => toggleLike(item)}
+        />
+      );
+    },
+    [currentTrack?.id, isPlaying, handleTrackSelect, tracks, toggleLike, isLiked, p]
+  );
 
-    return (
-      <TrackListItem
-        item={item}
-        index={index}
-        isCurrentTrack={isCurrentTrack}
-        isPlaying={isPlaying}
-        theme={theme}
-        tracks={tracks}
-        onTrackSelect={handleTrackSelect}
-        onToggleLike={toggleLike}
-        onAddToQueue={musicQueue.addToQueue}
-        isLiked={isLiked(item.id)}
-      />
-    );
-  }, [currentTrack?.id, isPlaying, theme, tracks, handleTrackSelect, toggleLike, musicQueue.addToQueue, isLiked]);
+  const stageW = Math.min(400, 360);
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: theme.base }]}>
-      <StatusBar barStyle={isDark ? "light-content" : "dark-content"} backgroundColor={theme.base} translucent={false} />
-      <View style={styles.headerRow}>
-        <TouchableOpacity onPress={handleBackPress} style={styles.backButton}>
-          <Ionicons name="arrow-back" size={24} color={theme.icon} />
-        </TouchableOpacity>
-        <Text style={[styles.headerTitle, { color: theme.textPrimary }]} numberOfLines={1}>
-          {title}
-        </Text>
-        <TouchableOpacity onPress={handleToggleSave} style={styles.backButton}>
-          <Ionicons name={isSaved ? 'heart' : 'heart-outline'} size={24} color={isSaved ? theme.accent : theme.icon} />
-        </TouchableOpacity>
-      </View>
+    <SafeAreaView style={[styles.container, { backgroundColor: p.page }]} edges={['left', 'right']}>
+      <StatusBar barStyle={p.scheme === 'dark' ? 'light-content' : 'dark-content'} backgroundColor={p.page} />
 
-      <View style={[styles.heroCard, { backgroundColor: theme.glass, borderColor: theme.glassBorder }]}>
-        {!!coverImage && <Image source={{ uri: coverImage }} style={styles.heroImage} contentFit="cover" />}
-        <View style={styles.heroText}>
-          <Text style={[styles.heroType, { color: theme.accent }]}>{t(`media.${mediaType}`).toUpperCase()}</Text>
-          <Text style={[styles.heroTitle, { color: theme.textPrimary }]} numberOfLines={2}>
+      <View style={{ paddingTop: insets.top + 52, flex: 1 }}>
+        <CentredHeader
+          palette={p}
+          title={title}
+          summary={`${totalSongs || tracks.length} ${t(`media.${mediaType}`)}${isSaved ? ' · saved' : ''}`}
+          onBack={handleBackPress}
+          actionIcon={isSaved ? 'heart' : 'heart-outline'}
+          onAction={handleToggleSave}
+        />
+
+        {/* Stage 海报：屏幕宽 − 16，16:9，24 圆角；右上保存键；左下曲目数 */}
+        <View style={{ alignItems: 'center', marginTop: 12 }}>
+          <View style={{ width: stageW, height: Math.round((stageW * 9) / 16) }}>
+            <OnyxThumb
+              uri={coverImage || undefined}
+              seed={mediaId || title}
+              hue={hue}
+              width={stageW}
+              height={Math.round((stageW * 9) / 16)}
+              r={radius.stage}
+            />
+            <TouchableOpacity
+              onPress={handleToggleSave}
+              accessibilityRole="button"
+              accessibilityLabel="save"
+              style={{
+                position: 'absolute',
+                top: 10,
+                right: 10,
+                width: 38,
+                height: 38,
+                borderRadius: 11,
+                backgroundColor: 'rgba(0,0,0,0.42)',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Ionicons name={isSaved ? 'heart' : 'heart-outline'} size={15} color="#FFFFFF" />
+            </TouchableOpacity>
+            <View
+              style={{
+                position: 'absolute',
+                left: 10,
+                bottom: 10,
+                backgroundColor: 'rgba(0,0,0,0.48)',
+                borderRadius: radius.full,
+                paddingHorizontal: 10,
+                paddingVertical: 6,
+              }}
+            >
+              <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '700', fontVariant: ['tabular-nums'] }}>
+                {t(`media.${mediaType}`)} · {tracks.length} songs
+              </Text>
+            </View>
+          </View>
+
+          <Text style={[t2.stage, { marginTop: 16, textAlign: 'center', paddingHorizontal: space.margin }]} numberOfLines={2}>
             {title}
           </Text>
+          <Text style={[t2.caps, { marginTop: 6, textAlign: 'center' }]} numberOfLines={1}>
+            {[t(`media.${mediaType}`), totalSongs ? `${totalSongs} songs` : null, MusicAPI.formatDuration(tracks.reduce((a, b) => a + ((b.duration || 0) / 1000), 0))]
+              .filter(Boolean)
+              .join(' · ')}
+          </Text>
         </View>
-      </View>
 
-      <View style={styles.buttonRow}>
-        <TouchableOpacity style={[styles.playButton, { backgroundColor: theme.accent }]} onPress={handlePlayAll} disabled={tracks.length === 0}>
-          <Ionicons name="play" size={20} color="#fff" />
-          <Text style={[styles.playButtonText, { color: '#fff' }]}>{t('media.play_all')}</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={[styles.playButton, { backgroundColor: theme.glass, borderColor: theme.glassBorder, borderWidth: 1 }]} onPress={handleShufflePlay} disabled={tracks.length === 0}>
-          <Ionicons name="shuffle" size={20} color={theme.icon} />
-          <Text style={[styles.playButtonText, { color: theme.icon }]}>{t('player.shuffle')}</Text>
-        </TouchableOpacity>
-      </View>
+        {/* 播放 / 随机 / 队列 */}
+        <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.margin, marginTop: 18 }}>
+          <CapsuleButton palette={p} label={t('media.play_all')} icon="play" onPress={handlePlayAll} disabled={tracks.length === 0} />
+          <CapsuleButton
+            palette={p}
+            label={t('player.shuffle')}
+            icon="shuffle"
+            variant="key"
+            onPress={handleShufflePlay}
+            style={{ marginLeft: 8 }}
+            disabled={tracks.length === 0}
+          />
+          <View style={{ flex: 1 }} />
+          <SquareKey palette={p} icon="list" onPress={() => {}} accessibilityLabel="queue" />
+        </View>
 
-      {isLoading ? (
-        <View style={styles.centerContent}>
-          <ActivityIndicator size="large" color={theme.accent} />
-          <Text style={[styles.helperText, { color: theme.textSecondary }]}>{t('media.loading_songs')}</Text>
+        {/* 总进度：缺刻条＝已听比例（这里用曲目序号） */}
+        <View style={{ paddingHorizontal: space.margin, marginTop: 16 }}>
+          <NotchedRail
+            palette={p}
+            progress={
+              currentTrack && tracks.length
+                ? Math.min(1, (tracks.findIndex((tr) => tr.id === currentTrack.id) + 1) / tracks.length)
+                : 0
+            }
+            parts={Math.max(3, Math.min(12, tracks.length || 6))}
+            height={3}
+            gap={3}
+          />
         </View>
-      ) : error ? (
-        <View style={styles.centerContent}>
-          <Ionicons name="alert-circle" size={44} color="#ff4444" />
-          <Text style={[styles.errorText, { color: theme.textPrimary }]}>{error}</Text>
-        </View>
-      ) : (
-        <FlatList
-          data={tracks}
-          keyExtractor={(item, index) => `${mediaType}-${item.id?.toString?.() ?? 'unknown'}-${index}`}
-          renderItem={renderTrackItem}
-          contentContainerStyle={styles.listContent}
-          style={styles.flatList}
-          getItemLayout={(data, index) => ({ length: 74, offset: 74 * index, index })}
-          initialNumToRender={10}
-          maxToRenderPerBatch={10}
-          windowSize={5}
-          removeClippedSubviews={true}
-          ListEmptyComponent={
-            <View style={styles.centerContent}>
-              <Text style={[styles.helperText, { color: theme.textSecondary }]}>{t('media.no_songs_found', { type: t(`media.${mediaType}`) })}</Text>
+
+        {isLoading ? (
+          <View style={{ alignItems: 'center', marginTop: 40 }}>
+            <ActivityIndicator color={p.ink} />
+            <Text style={[t2.meta, { marginTop: 12 }]}>{t('media.loading_songs')}</Text>
+          </View>
+        ) : error ? (
+          <View style={{ alignItems: 'center', marginTop: 40, paddingHorizontal: 32 }}>
+            <View style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: p.key, alignItems: 'center', justifyContent: 'center' }}>
+              <Ionicons name="alert" size={18} color={p.ink} />
             </View>
-          }
-          ListFooterComponent={
-            (mediaType === 'artist' || mediaType === 'playlist') && hasMoreSongs ? (
-              isLoadingMore ? (
-                <View style={styles.loadMoreContainer}>
-                  <ActivityIndicator size="small" color={theme.accent} />
+            <Text style={[t2.rowTitle, { marginTop: 14, textAlign: 'center' }]}>{error}</Text>
+          </View>
+        ) : (
+          <FlatList
+            data={tracks}
+            keyExtractor={(item, index) => `${mediaType}-${item.id?.toString?.() ?? 'unknown'}-${index}`}
+            renderItem={renderTrackItem}
+            contentContainerStyle={{ paddingTop: 10, paddingBottom: 200 }}
+            showsVerticalScrollIndicator={false}
+            removeClippedSubviews
+            maxToRenderPerBatch={10}
+            windowSize={5}
+            initialNumToRender={10}
+            ListEmptyComponent={
+              <Text style={[t2.meta, { paddingHorizontal: space.margin, marginTop: 20 }]}>
+                {t('media.no_songs_found', { type: t(`media.${mediaType}`) })}
+              </Text>
+            }
+            ListFooterComponent={
+              (mediaType === 'artist' || mediaType === 'playlist') && hasMoreSongs ? (
+                <View style={{ alignItems: 'center', paddingVertical: space.xl }}>
+                  {isLoadingMore ? (
+                    <ActivityIndicator color={p.ink} />
+                  ) : (
+                    <CapsuleButton palette={p} label={t('components.show_more')} variant="key" onPress={loadMoreArtistSongs} />
+                  )}
                 </View>
               ) : (
-                <TouchableOpacity style={styles.showMoreButton} onPress={loadMoreArtistSongs} activeOpacity={0.7}>
-                  <Text style={styles.showMoreText}>{t('components.show_more')}</Text>
-                </TouchableOpacity>
+                <View style={{ height: 8 }} />
               )
-            ) : null
-          }
-          showsVerticalScrollIndicator={false}
-        />
-      )}
+            }
+          />
+        )}
+      </View>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-  },
-  backButton: {
-    width: 40,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  headerTitle: {
-    flex: 1,
-    textAlign: 'center',
-    fontSize: 16,
-    fontWeight: '700',
-    marginHorizontal: 10,
-  },
-  heroCard: {
-    flexDirection: 'row',
-    marginHorizontal: 16,
-    marginTop: 8,
-    borderRadius: 12,
-    padding: 12,
-    borderWidth: 1,
-  },
-  heroImage: {
-    width: 100,
-    height: 100,
-    borderRadius: 8,
-  },
-  heroText: {
-    flex: 1,
-    marginLeft: 12,
-    justifyContent: 'center',
-  },
-  heroType: {
-    fontSize: 12,
-    fontWeight: '700',
-    marginBottom: 6,
-  },
-  heroTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-  },
-  heroMeta: {
-    fontSize: 13,
-    marginTop: 8,
-  },
-  buttonRow: {
-    flexDirection: 'row',
-    marginHorizontal: 16,
-    marginTop: 14,
-    gap: 12,
-  },
-  playButton: {
-    flex: 1,
-    borderRadius: 24,
-    paddingVertical: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexDirection: 'row',
-    gap: 8,
-  },
-  playButtonText: {
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  centerContent: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingTop: 40,
-    paddingHorizontal: 24,
-  },
-  helperText: {
-    marginTop: 10,
-    textAlign: 'center',
-  },
-  errorText: {
-    marginTop: 10,
-    textAlign: 'center',
-  },
-  listContent: {
-    paddingTop: 12,
-    paddingBottom: 180,
-    paddingHorizontal: 8,
-  },
-  flatList: {
-    flex: 1,
-  },
-  loadMoreContainer: {
-    paddingVertical: 16,
-    alignItems: 'center',
-  },
-  showMoreButton: {
-    alignSelf: 'center',
-    backgroundColor: '#1DB954',
-    paddingVertical: 12,
-    paddingHorizontal: 32,
-    borderRadius: 24,
-    marginVertical: 16,
-  },
-  showMoreText: {
-    color: '#fff',
-    fontSize: 15,
-    fontWeight: '600',
-  },
-  trackItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: 10,
-    padding: 10,
-    marginBottom: 8,
-  },
-  trackCover: {
-    width: 46,
-    height: 46,
-    borderRadius: 6,
-  },
-  trackInfo: {
-    flex: 1,
-    marginLeft: 10,
-  },
-  trackTitle: {
-    fontWeight: '600',
-    fontSize: 14,
-  },
-  trackArtist: {
-    fontSize: 12,
-    marginTop: 2,
-  },
-  currentTrackText: {
-  },
-  iconButton: {
-    padding: 8,
-  },
+  container: { flex: 1 },
 });

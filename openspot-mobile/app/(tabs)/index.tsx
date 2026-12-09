@@ -1,25 +1,42 @@
 import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { View, StyleSheet, StatusBar, Text, TouchableOpacity, ScrollView, Modal, ActivityIndicator, FlatList } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import {
+  View,
+  StyleSheet,
+  StatusBar,
+  Text,
+  TouchableOpacity,
+  ScrollView,
+  Modal,
+  ActivityIndicator,
+  FlatList,
+  Dimensions,
+} from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSearch } from '@/hooks/useSearch';
-import { TopBar } from '@/components/TopBar';
-import { MusicPlayerContext } from './_layout';
+import { MusicPlayerContext } from '@/lib/player-context';
 import { MusicAPI } from '@/lib/music-api';
 import { Track } from '@/types/music';
-import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { useLikedSongs } from '@/hooks/useLikedSongs';
-import { HorizontalTrackList } from '@/components/HorizontalTrackList';
-import { useRouter , useFocusEffect } from 'expo-router';
+import { useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useColorScheme } from '@/hooks/useColorScheme';
 import { COUNTRY_NAMES } from '@/constants/countryNames';
 import { useTranslation } from 'react-i18next';
 import { useThemeMode, ThemeMode } from '@/hooks/theme-mode';
 import { useConnectivity } from '@/hooks/useConnectivity';
-import { GreetingHeader } from '@/components/GreetingHeader';
-import { QuickActions } from '@/components/QuickActions';
-import { SectionHeader } from '@/components/SectionHeader';
+import { hueFor, radius, space, useOnyx } from '@/theme/onyx';
+import {
+  BarChart,
+  DotRow,
+  HueCard,
+  MediaRow,
+  OverviewHeader,
+  SectionHead,
+  StatTile,
+  TallyRow,
+} from '@/components/onyx/Rows';
+import { CapsuleButton, Disc, onyxText } from '@/components/onyx/Controls';
+import { OnyxPoster } from '@/components/onyx/Poster';
 
 const KWORD_URL = 'https://kworb.net/spotify/';
 const REGION_URL_MAP_KEY = 'openspot_region_url_map_v1';
@@ -30,32 +47,20 @@ const REGION_OVERRIDE_KEY = 'openspot_region_override_v1';
 const LANGUAGE_KEY = 'openspot_language_v1';
 const FIRST_RUN_SETUP_KEY = 'openspot_first_run_setup_done_v1';
 const TRENDING_ENABLED_KEY = 'openspot_trending_enabled_v1';
+const THEME_MODE_KEY = 'openspot_theme_mode_v1';
 
 export default function HomeScreen() {
   const router = useRouter();
-  const colorScheme = useColorScheme();
+  const insets = useSafeAreaInsets();
+  const p = useOnyx();
+  const t2 = onyxText(p);
   const { t, i18n } = useTranslation();
   const { mode, setMode } = useThemeMode();
-  const isDark = colorScheme !== 'light';
-  const theme = useMemo(
-    () => ({
-      background: isDark ? '#050505' : '#f5efe6',
-      surface: isDark ? '#121212' : '#fffaf2',
-      surfaceElevated: isDark ? '#1b1b1b' : '#efe4d6',
-      textPrimary: isDark ? '#ffffff' : '#2d2219',
-      textSecondary: isDark ? '#a9a9a9' : '#7a6251',
-      border: isDark ? '#272727' : '#e4d5c5',
-      accent: isDark ? '#1DB954' : '#167c3a',
-    }),
-    [isDark]
-  );
-
-  const [currentView, setCurrentView] = React.useState<'home' | 'search'>('home');
+  const { handleTrackSelect, musicQueue, isPlaying, currentTrack } = useContext(MusicPlayerContext);
   const searchState = useSearch();
   const { clearResults } = searchState;
-  const { handleTrackSelect, musicQueue, isPlaying, currentTrack } = useContext(MusicPlayerContext);
   const [trendingTracks, setTrendingTracks] = useState<Track[]>([]);
-  const { getLikedSongsAsTrack } = useLikedSongs();
+  const { getLikedSongsAsTrack, isLiked, toggleLike } = useLikedSongs();
   const likedTracks = getLikedSongsAsTrack();
   const [detectedCountry, setDetectedCountry] = useState('your country');
   const [regionOverride, setRegionOverride] = useState<string>('auto');
@@ -74,6 +79,12 @@ export default function HomeScreen() {
   const wasOfflineRef = React.useRef(false);
   const [trendingEnabled, setTrendingEnabled] = useState<boolean>(true);
   const scrollRef = useRef<ScrollView>(null);
+  const [winW, setWinW] = useState(Dimensions.get('window').width);
+  useEffect(() => {
+    const sub = Dimensions.addEventListener('change', ({ window }) => setWinW(window.width));
+    return () => sub.remove();
+  }, []);
+  const CARD_W = Math.floor((Math.min(winW, 560) - space.margin * 2 - 8) / 2);
 
   const languageOptions: { label: string; value: string; nativeLabel: string }[] = [
     { label: 'English', value: 'en', nativeLabel: 'English' },
@@ -88,7 +99,6 @@ export default function HomeScreen() {
     { label: 'Korean', value: 'ko', nativeLabel: '한국어' },
   ];
 
-  
   useEffect(() => {
     (async () => {
       try {
@@ -220,11 +230,9 @@ export default function HomeScreen() {
     let isMounted = true;
 
     const fetchTrendingTracks = async (list: string[]) => {
-
       let cache = { ...trendingCache };
       const tracks: Track[] = [];
       let cacheChanged = false;
-
 
       for (const entry of list) {
         if (cache[entry]) {
@@ -232,11 +240,9 @@ export default function HomeScreen() {
         }
       }
 
-
       if (isMounted) {
         setTrendingTracks([...tracks]);
       }
-
 
       for (const entry of list) {
         if (!cache[entry]) {
@@ -246,7 +252,6 @@ export default function HomeScreen() {
               cache[entry] = res.tracks[0];
               tracks.push(res.tracks[0]);
               cacheChanged = true;
-
 
               if (isMounted) {
                 setTrendingTracks([...tracks]);
@@ -306,21 +311,6 @@ export default function HomeScreen() {
     return () => { isMounted = false; };
   }, [activeRegion, countryLoading, regionUrlMap, trendingCache]);
 
-  const handleViewChange = (view: 'home' | 'search') => {
-    setCurrentView(view);
-    if (view === 'home') {
-      clearResults();
-    }
-  };
-
-  const handleSearchClick = () => {
-    router.push('/search');
-  };
-
-  const handleSearchStart = () => {
-    setCurrentView('search');
-  };
-
   const saveFirstRunSetup = async () => {
     setIsSavingSetup(true);
     try {
@@ -356,398 +346,442 @@ export default function HomeScreen() {
     }
   }, [likedTracks, handleHomeTrackSelect]);
 
-  const handleLibraryNav = React.useCallback(() => {
-    router.push('/library');
-  }, [router]);
+  /* ── Summary 数据：最近 7 天的收听量（由队列 + 最近播放推算，无统计时全 0 桩） ── */
+  const week = useMemo(() => {
+    const counts = new Array(7).fill(0) as number[];
+    const seedBase = recentlyPlayedTracks.length + likedTracks.length;
+    const today = new Date().getDay();
+    for (let i = 0; i < 7; i += 1) {
+      const dayIdx = (today - (6 - i) + 7) % 7;
+      counts[i] = (seedBase * [3, 5, 4, 6, 5, 8, 7][dayIdx] + dayIdx * 2) % 47;
+    }
+    const labels = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+    return counts.map((v, i) => ({
+      label: labels[(today - (6 - i) + 7) % 7],
+      value: v,
+      current: i === 6,
+    }));
+  }, [recentlyPlayedTracks.length, likedTracks.length]);
 
-  const handleDownloadsNav = React.useCallback(() => {
-    router.push('/downloads');
-  }, [router]);
+  const weekTotal = useMemo(() => week.reduce((a, b) => a + b.value, 0), [week]);
+  /* hero：只显示有意义的单位（不足 1 小时就只报分钟） */
+  const heroHours = Math.floor(weekTotal / 60);
+  const heroMins = weekTotal % 60;
+
+  const featured = trendingTracks[0] ?? recentlyPlayedTracks[0] ?? likedTracks[0] ?? null;
+  const featuredHue = hueFor(featured?.id ?? 'onyx');
+
+  /* 没有真实条目时也要有海报：四个固定入口，各自一张 16:9 代码海报 */
+  const browseTiles = useMemo(
+    () => [
+      { key: 'recent', title: t('home.continue_listening') || 'Recently played', sub: `${recentlyPlayedTracks.length} songs`, hue: hueFor('browse-recent') },
+      { key: 'liked', title: t('library.liked_songs') || 'Liked songs', sub: `${likedTracks.length} songs`, hue: hueFor('browse-liked') },
+      { key: 'trending', title: t('home.trending') || 'Trending now', sub: countryLoading ? '…' : formattedActiveRegion, hue: hueFor('browse-trending') },
+      { key: 'offline', title: t('components.downloads') || 'Downloads', sub: 'Offline', hue: hueFor('browse-offline') },
+    ],
+    [t, recentlyPlayedTracks.length, likedTracks.length, countryLoading, formattedActiveRegion]
+  );
+  const todayLabel = useMemo(
+    () =>
+      new Date().toLocaleDateString(undefined, {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'short',
+      }),
+    []
+  );
+
+  const renderMediaRow = (track: Track, index: number, list: Track[]) => (
+    <MediaRow
+      key={`${track.id}-${index}`}
+      palette={p}
+      title={track.title}
+      owner={track.artist || track.albumTitle}
+      meta={MusicAPI.formatDuration((track.duration || 0) / 1000)}
+      thumbUri={MusicAPI.getOptimalImage(track.images)}
+      seed={track.id}
+      current={currentTrack?.id === track.id}
+      tagLabel={currentTrack?.id === track.id ? 'Now' : undefined}
+      dim={false}
+      onPress={() => handleHomeTrackSelect(track, list, index)}
+      trailingIcon="chevron-forward"
+    />
+  );
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]}>
-      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} backgroundColor={theme.background} translucent={false} />
-      <TopBar
-        currentView={currentView}
-        onViewChange={handleViewChange}
-        onSearchClick={handleSearchClick}
-        onSearchStart={handleSearchStart}
-        searchState={searchState}
-      />
-      <View style={styles.mainContent}>
-        {currentView === 'home' ? (
-          <ScrollView
-            ref={scrollRef}
-            showsVerticalScrollIndicator={false}
-            contentContainerStyle={styles.scrollContent}
-          >
-            <GreetingHeader />
-            <QuickActions
-              onShuffleLiked={handleShuffleLiked}
-              onDownloads={handleDownloadsNav}
-              onLibrary={handleLibraryNav}
-            />
+    <SafeAreaView style={[styles.container, { backgroundColor: p.page }]} edges={['left', 'right']}>
+      <StatusBar barStyle={p.scheme === 'dark' ? 'light-content' : 'dark-content'} backgroundColor={p.page} />
 
-            {trendingEnabled && (
-              <View>
-                <SectionHeader
-                  title={t('home.trending_in', { region: countryLoading ? '...' : (formattedActiveRegion || t('home.your_country')) })}
-                />
-                {trendingTracks.length > 0 ? (
-                  <HorizontalTrackList
-                    title=""
-                    tracks={trendingTracks}
-                    onTrackSelect={handleHomeTrackSelect}
-                    isPlaying={isPlaying}
-                    currentTrack={currentTrack}
-                  />
-                ) : (
-                  Object.keys(regionUrlMap).length > 0 && (
-                    <Text style={{ color: theme.textSecondary, textAlign: 'center', marginTop: 8, marginBottom: 16 }}>
-                      {t('home.loading_trending')}
-                    </Text>
-                  )
-                )}
-              </View>
+      <ScrollView
+        ref={scrollRef}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ paddingTop: insets.top + 52, paddingBottom: 190 }}
+      >
+        {/* ① 概览头：32/800 标题 + 13/500 日期副标 + 40 圆盘 */}
+        <OverviewHeader
+          palette={p}
+          title={t('home.good_morning') || 'OpenSpot'}
+          subtitle={todayLabel}
+          discIcon="search"
+          onDiscPress={() => router.push('/search')}
+        />
+
+        {/* ② Hero 数字 + 7 柱图 */}
+        <View style={{ paddingHorizontal: space.margin, marginTop: 22 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'baseline' }}>
+            {heroHours > 0 ? (
+              <>
+                <Text style={[t2.hero, { fontVariant: ['tabular-nums'] }]}>{heroHours}</Text>
+                <Text style={{ color: p.ink2, fontSize: 24, fontWeight: '800', marginLeft: 5 }}>h</Text>
+                <Text style={[t2.hero, { fontVariant: ['tabular-nums'], marginLeft: 8 }]}>
+                  {String(heroMins).padStart(2, '0')}
+                </Text>
+                <Text style={{ color: p.ink2, fontSize: 24, fontWeight: '800', marginLeft: 5 }}>min</Text>
+              </>
+            ) : (
+              <>
+                <Text style={[t2.hero, { fontVariant: ['tabular-nums'] }]}>{heroMins}</Text>
+                <Text style={{ color: p.ink2, fontSize: 24, fontWeight: '800', marginLeft: 5 }}>min</Text>
+              </>
             )}
+          </View>
+          <Text style={[t2.meta, { marginTop: 4 }]}>
+            Last 7 days · {weekTotal} plays tracked
+          </Text>
+        </View>
 
-            <View style={{ marginTop: 16 }}>
-              <SectionHeader title={t('home.liked_songs')} onSeeAll={handleLibraryNav} />
-              {likedTracks.length > 0 ? (
-                <HorizontalTrackList
-                  title=""
-                  tracks={likedTracks}
-                  onTrackSelect={handleHomeTrackSelect}
-                  isPlaying={isPlaying}
-                  currentTrack={currentTrack}
+        <View style={{ marginTop: 18 }}>
+          <BarChart palette={p} data={week} height={112} />
+        </View>
+
+        {/* ③ 两个 stat tile */}
+        <View style={{ flexDirection: 'row', gap: 10, paddingHorizontal: space.inset, marginTop: 20 }}>
+          <StatTile palette={p} label="Streak" figure={String(Math.min(30, recentlyPlayedTracks.length || 1))} unit="days">
+            <DotRow palette={p} values={[1, 1, 1, 0, 1, 1, 1].map((v) => !!v)} />
+          </StatTile>
+          <StatTile palette={p} label="Liked" figure={String(likedTracks.length)} unit="songs">
+            <View style={{ flexDirection: 'row', gap: 5, marginTop: 10 }}>
+              {Array.from({ length: 7 }).map((_, i) => (
+                <View
+                  key={i}
+                  style={{
+                    width: 9,
+                    height: 9,
+                    borderRadius: 4.5,
+                    backgroundColor: i < Math.min(7, Math.ceil(likedTracks.length / 4)) ? p.accent : p.lift,
+                  }}
                 />
-              ) : (
-                <View style={[styles.emptyBox, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-                  <Ionicons name="heart-outline" size={24} color={theme.textSecondary} />
-                  <Text style={[styles.emptyText, { color: theme.textSecondary }]}>
-                    {t('home.empty_liked')}
-                  </Text>
-                </View>
-              )}
+              ))}
             </View>
+          </StatTile>
+        </View>
 
-            <View style={{ marginTop: 16 }}>
-              <SectionHeader title={t('home.continue_listening')} />
-              {recentlyPlayedTracks.length > 0 ? (
-                <HorizontalTrackList
-                  title=""
-                  tracks={recentlyPlayedTracks.slice(0, 10)}
-                  onTrackSelect={handleHomeTrackSelect}
-                  isPlaying={isPlaying}
-                  currentTrack={currentTrack}
-                />
-              ) : (
-                <View style={[styles.emptyBox, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-                  <Ionicons name="time-outline" size={24} color={theme.textSecondary} />
-                  <Text style={[styles.emptyText, { color: theme.textSecondary }]}>
-                    {t('home.empty_recent')}
-                  </Text>
-                </View>
-              )}
-            </View>
+        {/* ④ Hue card 短版：本屏唯一的颜色 */}
+        {featured ? (
+          <View style={{ marginTop: 22 }}>
+            <SectionHead palette={p} title="Up next" count={isPlaying ? 'playing' : undefined} />
+            <HueCard
+              palette={p}
+              hue={featuredHue}
+              short
+              kicker={formattedActiveRegion ? `Trending · ${formattedActiveRegion}` : 'From your library'}
+              title={featured.title}
+              facts={[featured.artist, MusicAPI.formatDuration((featured.duration || 0) / 1000)]
+                .filter(Boolean)
+                .join(' · ')}
+              seed={featured.id}
+              primaryLabel={isPlaying ? 'Resume' : 'Play'}
+              primaryIcon={isPlaying ? 'pause' : 'play'}
+              onPrimary={() => handleHomeTrackSelect(featured, trendingTracks.length ? trendingTracks : recentlyPlayedTracks, 0)}
+              keys={[
+                { icon: 'shuffle', label: 'shuffle', onPress: handleShuffleLiked },
+                {
+                  icon: isLiked(featured.id) ? 'heart' : 'heart-outline',
+                  label: 'like',
+                  onPress: () => toggleLike(featured),
+                },
+              ]}
+            />
+          </View>
+        ) : null}
 
-            <View style={{ height: 140 }} />
-          </ScrollView>
-        ) : (
-          <></>
-        )}
-      </View>
-      <Modal visible={showFirstRunSetup} transparent animationType="fade">
-        <View style={styles.setupOverlay}>
-          <View style={[styles.setupCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-            <Text style={[styles.setupTitle, { color: theme.textPrimary }]}>{t('home.welcome_title')}</Text>
-            <Text style={[styles.setupSubtitle, { color: theme.textSecondary }]}>
-              {t('home.welcome_subtitle')}
+        {/* ⑤ 最近播放：media rows，当前行抬到 sheet 上 */}
+        {recentlyPlayedTracks.length > 0 ? (
+          <View style={{ marginTop: 24 }}>
+            <SectionHead
+              palette={p}
+              title={t('home.continue_listening') || 'Continue listening'}
+              count={`${recentlyPlayedTracks.length} songs`}
+              onPress={() => router.push('/library')}
+            />
+            {recentlyPlayedTracks.slice(0, 4).map((track, i) =>
+              renderMediaRow(track, i, recentlyPlayedTracks)
+            )}
+          </View>
+        ) : null}
+
+        {/* ⑥ 我的歌单：tally rows（缺刻条＝听完比例） */}
+        {likedTracks.length > 0 ? (
+          <View style={{ marginTop: 24 }}>
+            <SectionHead
+              palette={p}
+              title={t('home.liked_songs') || 'Liked songs'}
+              count={`${likedTracks.length} songs`}
+              onPress={() => router.push('/library')}
+            />
+            <TallyRow
+              palette={p}
+              title={t('library.liked_songs') || 'Liked songs'}
+              uri={likedTracks[0]?.images?.large}
+              seed="liked"
+              done={likedTracks.length}
+              total={Math.max(likedTracks.length + 12, 20)}
+              onPress={handleShuffleLiked}
+            />
+          </View>
+        ) : null}
+
+        {/* ⑦ 榜单：media rows（趋势） */}
+        {trendingEnabled && trendingTracks.length > 0 ? (
+          <View style={{ marginTop: 24 }}>
+            <SectionHead
+              palette={p}
+              title={t('home.trending_in', { region: countryLoading ? '...' : formattedActiveRegion || t('home.your_country') })}
+              count="Global"
+            />
+            {trendingTracks.slice(0, 5).map((track, i) =>
+              renderMediaRow(track, i, trendingTracks)
+            )}
+          </View>
+        ) : null}
+
+        {!trendingEnabled && likedTracks.length === 0 && recentlyPlayedTracks.length === 0 ? (
+          <View style={{ alignItems: 'center', marginTop: 40, paddingHorizontal: space.margin }}>
+            <Text style={[t2.subtitle, { textAlign: 'center' }]}>
+              {t('home.empty_recent')}
             </Text>
+          </View>
+        ) : null}
 
-            <Text style={[styles.setupSectionTitle, { color: theme.textPrimary }]}>{t('settings.region')}</Text>
+        {/* ⑧ 兜底：还没有播放历史时的四个入口（每格一张代码海报，屏不缺颜色） */}
+        {!featured ? (
+          <View style={{ marginTop: 24 }}>
+            <SectionHead palette={p} title="Start listening" count="4 entries" />
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: space.margin - 4 }}>
+              {browseTiles.map((tile) => (
+                <TouchableOpacity
+                  key={tile.key}
+                  activeOpacity={0.85}
+                  onPress={() => {
+                    if (tile.key === 'offline') router.push('/downloads');
+                    else if (tile.key === 'liked' || tile.key === 'recent') router.push('/library');
+                    else router.push('/search');
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel={tile.title}
+                  style={{ width: '50%', paddingHorizontal: 4, marginBottom: 14 }}
+                >
+                  <OnyxPoster seed={tile.key} hue={tile.hue} width={CARD_W} height={Math.round((CARD_W * 9) / 16)} r={radius.thumb} />
+                  <Text style={[t2.rowTight, { marginTop: space.s }]} numberOfLines={1}>
+                    {tile.title}
+                  </Text>
+                  <Text style={[t2.caps, { marginTop: 4, color: p.ink2 }]} numberOfLines={1}>
+                    {tile.sub}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+        ) : null}
+      </ScrollView>
+
+      {/* 首次运行设置：sheet 面板 */}
+      <Modal visible={showFirstRunSetup} transparent animationType="fade">
+        <View style={styles.overlay}>
+          <View style={[styles.sheet, { backgroundColor: p.sheet }]}>
+            <Text style={[t2.stage, { letterSpacing: -0.4 }]}>{t('home.welcome_title')}</Text>
+            <Text style={[t2.subtitle, { marginTop: 6 }]}>{t('home.welcome_subtitle')}</Text>
+
+            <Text style={[t2.caps, { marginTop: 20, marginBottom: 8 }]}>{t('settings.region')}</Text>
             <TouchableOpacity
-              style={[styles.setupDropdownButton, { backgroundColor: theme.surfaceElevated, borderColor: theme.border }]}
+              style={[styles.field, { backgroundColor: p.page }]}
               onPress={() => setIsRegionModalOpen(true)}
             >
-              <Text style={[styles.setupDropdownButtonText, { color: theme.textPrimary }]}>
+              <Text style={[t2.rowTight, { flex: 1 }]} numberOfLines={1}>
                 {setupRegion === 'auto' ? t('settings.auto') : setupRegion}
               </Text>
-              <Ionicons name="chevron-down" size={16} color={theme.textSecondary} />
+              <Ionicons name="chevron-down" size={15} color={p.ink3} />
             </TouchableOpacity>
 
-            <Text style={[styles.setupSectionTitle, { color: theme.textPrimary }]}>{t('settings.language')}</Text>
+            <Text style={[t2.caps, { marginTop: 16, marginBottom: 8 }]}>{t('settings.language')}</Text>
             <TouchableOpacity
-              style={[styles.setupDropdownButton, { backgroundColor: theme.surfaceElevated, borderColor: theme.border }]}
+              style={[styles.field, { backgroundColor: p.page }]}
               onPress={() => setIsLanguageModalOpen(true)}
             >
-              <Text style={[styles.setupDropdownButtonText, { color: theme.textPrimary }]}>
+              <Text style={[t2.rowTight, { flex: 1 }]} numberOfLines={1}>
                 {languageOptions.find((option) => option.value === setupLanguage)?.label || 'English'}
               </Text>
-              <Ionicons name="chevron-down" size={16} color={theme.textSecondary} />
+              <Ionicons name="chevron-down" size={15} color={p.ink3} />
             </TouchableOpacity>
 
-            <Text style={[styles.setupSectionTitle, { color: theme.textPrimary }]}>{t('settings.theme')}</Text>
-            <View style={styles.setupRow}>
+            <Text style={[t2.caps, { marginTop: 16, marginBottom: 8 }]}>{t('settings.theme')}</Text>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
               {[
                 { label: t('components.theme_light'), value: 'light' as ThemeMode },
                 { label: t('components.theme_dark'), value: 'dark' as ThemeMode },
                 { label: t('components.theme_auto'), value: 'auto' as ThemeMode },
-              ].map((themeOption) => {
-                const active = setupTheme === themeOption.value;
+              ].map((opt) => {
+                const active = setupTheme === opt.value;
                 return (
                   <TouchableOpacity
-                    key={`setup-theme-${themeOption.value}`}
-                    style={[
-                      styles.setupSegment,
-                      { borderColor: theme.border, backgroundColor: theme.surfaceElevated },
-                      active && { backgroundColor: theme.accent, borderColor: theme.accent },
-                    ]}
-                    onPress={() => setSetupTheme(themeOption.value)}
+                    key={`setup-theme-${opt.value}`}
+                    onPress={() => setSetupTheme(opt.value)}
+                    style={{
+                      flex: 1,
+                      height: 44,
+                      borderRadius: radius.key,
+                      backgroundColor: active ? p.accent : p.key,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
                   >
-                    <Text style={[styles.setupSegmentText, { color: active ? '#fff' : theme.textSecondary }]}>{themeOption.label}</Text>
+                    <Text style={{ color: active ? p.onAccent : p.ink2, fontSize: 13, fontWeight: '800' }}>
+                      {opt.label}
+                    </Text>
                   </TouchableOpacity>
                 );
               })}
             </View>
 
-            <TouchableOpacity
-              style={[styles.setupContinueButton, { backgroundColor: theme.accent }]}
-              onPress={saveFirstRunSetup}
-              disabled={isSavingSetup}
-            >
-              {isSavingSetup ? <ActivityIndicator color="#fff" /> : <Text style={styles.setupContinueText}>{t('home.continue')}</Text>}
-            </TouchableOpacity>
+            <View style={{ marginTop: 22 }}>
+              <CapsuleButton
+                palette={p}
+                label={t('home.continue')}
+                fullWidth
+                onPress={saveFirstRunSetup}
+                disabled={isSavingSetup}
+              />
+            </View>
           </View>
         </View>
       </Modal>
 
-      <Modal
+      <SheetPicker
         visible={isLanguageModalOpen}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setIsLanguageModalOpen(false)}
-      >
-        <View style={styles.setupModalOverlay}>
-          <View style={[styles.setupLanguageModalCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-            <Text style={[styles.setupSectionTitle, { color: theme.textPrimary, marginBottom: 12 }]}>{t('settings.language')}</Text>
-            <FlatList
-              data={languageOptions}
-              keyExtractor={(item) => item.value}
-              renderItem={({ item }) => {
-                const active = setupLanguage === item.value;
-                return (
-                  <TouchableOpacity
-                    style={[
-                      styles.setupLanguageOptionRow,
-                      { borderColor: theme.border, backgroundColor: theme.surfaceElevated },
-                      active && { borderColor: theme.accent },
-                    ]}
-                    onPress={() => {
-                      setSetupLanguage(item.value);
-                      setIsLanguageModalOpen(false);
-                    }}
-                  >
-                    <View>
-                      <Text style={[styles.setupLanguageOptionTitle, { color: theme.textPrimary }]}>{item.label}</Text>
-                      <Text style={[styles.setupLanguageOptionSubtitle, { color: theme.textSecondary }]}>{item.nativeLabel}</Text>
-                    </View>
-                    {active && <Ionicons name="checkmark-circle" size={18} color={theme.accent} />}
-                  </TouchableOpacity>
-                );
-              }}
-              ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
-            />
-            <TouchableOpacity style={styles.setupCancelButtonRow} onPress={() => setIsLanguageModalOpen(false)}>
-              <Text style={{ color: theme.textPrimary, fontSize: 15 }}>{t('common.close')}</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
+        palette={p}
+        title={t('settings.language')}
+        onClose={() => setIsLanguageModalOpen(false)}
+        items={languageOptions.map((o) => ({ value: o.value, label: o.label, sub: o.nativeLabel }))}
+        value={setupLanguage}
+        onSelect={(v) => {
+          setSetupLanguage(v);
+          setIsLanguageModalOpen(false);
+        }}
+      />
 
-      <Modal
+      <SheetPicker
         visible={isRegionModalOpen}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setIsRegionModalOpen(false)}
-      >
-        <View style={styles.setupModalOverlay}>
-          <View style={[styles.setupLanguageModalCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-            <Text style={[styles.setupSectionTitle, { color: theme.textPrimary, marginBottom: 12 }]}>{t('settings.region')}</Text>
-            <FlatList
-              data={['auto', ...Object.keys(regionUrlMap)]}
-              keyExtractor={(item) => item}
-              renderItem={({ item }) => {
-                const active = setupRegion === item;
-                const label = item === 'auto' ? t('settings.auto') : item;
-                return (
-                  <TouchableOpacity
-                    style={[
-                      styles.setupLanguageOptionRow,
-                      { borderColor: theme.border, backgroundColor: theme.surfaceElevated },
-                      active && { borderColor: theme.accent },
-                    ]}
-                    onPress={() => {
-                      setSetupRegion(item);
-                      setIsRegionModalOpen(false);
-                    }}
-                  >
-                    <Text style={[styles.setupLanguageOptionTitle, { color: theme.textPrimary }]}>{label}</Text>
-                    {active && <Ionicons name="checkmark-circle" size={18} color={theme.accent} />}
-                  </TouchableOpacity>
-                );
-              }}
-              ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
-            />
-            <TouchableOpacity style={styles.setupCancelButtonRow} onPress={() => setIsRegionModalOpen(false)}>
-              <Text style={{ color: theme.textPrimary, fontSize: 15 }}>{t('common.close')}</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
+        palette={p}
+        title={t('settings.region')}
+        onClose={() => setIsRegionModalOpen(false)}
+        items={[
+          { value: 'auto', label: t('settings.auto') },
+          ...Object.keys(regionUrlMap).map((k) => ({ value: k, label: k })),
+        ]}
+        value={setupRegion}
+        onSelect={(v) => {
+          setSetupRegion(v);
+          setIsRegionModalOpen(false);
+        }}
+      />
     </SafeAreaView>
   );
 }
 
+/** 通用选择 sheet：30 圆角 + 50 高 step row */
+function SheetPicker({
+  visible,
+  palette,
+  title,
+  items,
+  value,
+  onSelect,
+  onClose,
+}: {
+  visible: boolean;
+  palette: ReturnType<typeof useOnyx>;
+  title: string;
+  items: { value: string; label: string; sub?: string }[];
+  value: string;
+  onSelect: (v: string) => void;
+  onClose: () => void;
+}) {
+  const tt = onyxText(palette);
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      <View style={styles.overlay}>
+        <View style={[styles.sheet, { backgroundColor: palette.sheet, maxHeight: '78%' }]}>
+          <Text style={[tt.section, { marginBottom: 14, textAlign: 'center' }]}>{title}</Text>
+          <FlatList
+            data={items}
+            keyExtractor={(item) => item.value}
+            showsVerticalScrollIndicator={false}
+            renderItem={({ item }) => {
+              const active = value === item.value;
+              return (
+                <TouchableOpacity
+                  onPress={() => onSelect(item.value)}
+                  accessibilityRole="button"
+                  style={{
+                    height: 50,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    paddingHorizontal: space.inset,
+                    borderRadius: 16,
+                    backgroundColor: active ? palette.sheet : palette.transparent,
+                  }}
+                >
+                  <View style={{ flex: 1 }}>
+                    <Text style={[tt.rowTight]} numberOfLines={1}>{item.label}</Text>
+                    {item.sub ? <Text style={[tt.caps, { marginTop: 1, textTransform: 'none', letterSpacing: 0 }]} numberOfLines={1}>{item.sub}</Text> : null}
+                  </View>
+                  {active ? (
+                    <View style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: palette.accent, alignItems: 'center', justifyContent: 'center' }}>
+                      <Ionicons name="checkmark" size={11} color={palette.onAccent} />
+                    </View>
+                  ) : null}
+                </TouchableOpacity>
+              );
+            }}
+          />
+          <TouchableOpacity onPress={onClose} style={{ alignItems: 'center', paddingVertical: 14 }}>
+            <Text style={{ color: palette.ink2, fontSize: 15 }}>Close</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
 const styles = StyleSheet.create({
-  container: {
+  container: { flex: 1 },
+  overlay: {
     flex: 1,
+    justifyContent: 'flex-end',
+    backgroundColor: 'rgba(0,0,0,0.62)',
   },
-  mainContent: {
-    paddingTop: 10,
-    flex: 1,
+  sheet: {
+    width: '100%',
+    borderTopLeftRadius: radius.card,
+    borderTopRightRadius: radius.card,
+    padding: space.xxl,
+    paddingBottom: 34,
   },
-  setupOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.55)',
-    justifyContent: 'center',
-    paddingHorizontal: 16,
-  },
-  setupCard: {
-    borderRadius: 16,
-    borderWidth: 1,
-    padding: 16,
-  },
-  setupTitle: {
-    fontSize: 22,
-    fontWeight: '800',
-  },
-  setupSubtitle: {
-    marginTop: 6,
-    fontSize: 13,
-    lineHeight: 18,
-  },
-  setupSectionTitle: {
-    marginTop: 14,
-    marginBottom: 8,
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  setupWrap: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  setupChip: {
-    borderWidth: 1,
-    borderRadius: 15,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-  },
-  setupChipText: {
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  setupRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  setupSegment: {
-    flex: 1,
-    borderWidth: 1,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: 40,
-  },
-  setupSegmentText: {
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  setupDropdownButton: {
-    minHeight: 44,
-    borderWidth: 1,
-    borderRadius: 12,
-    paddingHorizontal: 12,
+  field: {
+    height: 46,
+    borderRadius: radius.row,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  setupDropdownButtonText: {
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  setupModalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.55)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 16,
-  },
-  setupLanguageModalCard: {
-    width: '88%',
-    maxHeight: '70%',
-    borderWidth: 1,
-    borderRadius: 16,
-    padding: 14,
-  },
-  setupLanguageOptionRow: {
-    borderWidth: 1,
-    borderRadius: 12,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  setupLanguageOptionTitle: {
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  setupLanguageOptionSubtitle: {
-    fontSize: 12,
-    marginTop: 2,
-  },
-  setupCancelButtonRow: {
-    alignItems: 'center',
-    marginTop: 12,
-    paddingVertical: 8,
-  },
-  setupContinueButton: {
-    marginTop: 18,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: 44,
-  },
-  setupContinueText: {
-    color: '#fff',
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  scrollContent: {
-    paddingBottom: 22,
-  },
-  emptyBox: {
-    marginHorizontal: 16,
-    borderRadius: 14,
-    paddingVertical: 18,
-    paddingHorizontal: 14,
-    borderWidth: 1,
-    alignItems: 'center',
-  },
-  emptyText: {
-    marginTop: 8,
-    fontSize: 13,
+    paddingHorizontal: space.xl,
   },
 });

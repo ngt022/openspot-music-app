@@ -1,23 +1,32 @@
+/**
+ * Onyx Chapters · 主题出口
+ * 旧代码里的 `Colors.dark.text / background / tint` 全部映射到 Onyx 的四阶明度阶梯，
+ * 这样所有还没重写的组件也立刻落到黑底白字上。
+ */
+import { onyxFor, type OnyxPalette } from '@/theme/onyx';
 
+const dark = onyxFor('dark');
+const light = onyxFor('light');
 
-const tintColorLight = '#0a7ea4';
-const tintColorDark = '#fff';
+const shape = (p: OnyxPalette) => ({
+  text: p.ink,
+  text2: p.ink2,
+  text3: p.ink3,
+  background: p.page,
+  sheet: p.sheet,
+  key: p.key,
+  lift: p.lift,
+  tint: p.accent,
+  onTint: p.onAccent,
+  icon: p.ink,
+  tabIconDefault: p.ink3,
+  tabIconSelected: p.ink,
+  border: p.hairline,
+  danger: p.ink,
+  success: p.ink,
+});
 
 export const Colors = {
-  light: {
-    text: '#11181C',
-    background: '#fff',
-    tint: tintColorLight,
-    icon: '#687076',
-    tabIconDefault: '#687076',
-    tabIconSelected: tintColorLight,
-  },
-  dark: {
-    text: '#ECEDEE',
-    background: '#151718',
-    tint: tintColorDark,
-    icon: '#9BA1A6',
-    tabIconDefault: '#9BA1A6',
-    tabIconSelected: tintColorDark,
-  },
+  dark: shape(dark),
+  light: shape(light),
 };
