@@ -9,7 +9,8 @@
     "search": "Search",
     "back": "Back",
     "close": "Close",
-    "done": "Done"
+    "done": "Done",
+    "continue": "Continue"
   },
   "tabs": {
     "home": "Home",
@@ -122,7 +123,9 @@
     "download": "Download",
     "no_playlists_yet": "Go to library and create your first playlist",
     "delete_download": "Delete Download",
-    "download_error_track_missing": "Could not download track. Track data is missing."
+    "download_error_track_missing": "Could not download track. Track data is missing.",
+    "error": "Something went wrong",
+    "playlist_update_failed": "Could not update playlists"
   },
   "media": {
     "album": "Album",

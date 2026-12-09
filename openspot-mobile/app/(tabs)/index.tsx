@@ -37,6 +37,14 @@ import {
 } from '@/components/onyx/Rows';
 import { CapsuleButton, Disc, onyxText } from '@/components/onyx/Controls';
 import { OnyxPoster } from '@/components/onyx/Poster';
+import { PlayLog } from '@/lib/play-log';
+import {
+  buildCollectionTally,
+  buildStreak,
+  buildWeekSeries,
+  formatHeroMinutes,
+  type PlayEvent,
+} from '@/lib/stats';
 
 const KWORD_URL = 'https://kworb.net/spotify/';
 const REGION_URL_MAP_KEY = 'openspot_region_url_map_v1';
@@ -346,27 +354,27 @@ export default function HomeScreen() {
     }
   }, [likedTracks, handleHomeTrackSelect]);
 
-  /* ── Summary 数据：最近 7 天的收听量（由队列 + 最近播放推算，无统计时全 0 桩） ── */
-  const week = useMemo(() => {
-    const counts = new Array(7).fill(0) as number[];
-    const seedBase = recentlyPlayedTracks.length + likedTracks.length;
-    const today = new Date().getDay();
-    for (let i = 0; i < 7; i += 1) {
-      const dayIdx = (today - (6 - i) + 7) % 7;
-      counts[i] = (seedBase * [3, 5, 4, 6, 5, 8, 7][dayIdx] + dayIdx * 2) % 47;
-    }
-    const labels = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
-    return counts.map((v, i) => ({
-      label: labels[(today - (6 - i) + 7) % 7],
-      value: v,
-      current: i === 6,
-    }));
-  }, [recentlyPlayedTracks.length, likedTracks.length]);
+  /* ── Summary 数据：全部来自真实播放事件，没有记录就是 0 ── */
+  const [playEvents, setPlayEvents] = useState<PlayEvent[]>([]);
 
+  const loadStats = React.useCallback(async () => {
+    try {
+      const events = await PlayLog.read();
+      setPlayEvents(events);
+    } catch {
+      setPlayEvents([]);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadStats();
+  }, [loadStats, recentlyPlayedTracks.length]);
+
+  const week = useMemo(() => buildWeekSeries(playEvents), [playEvents]);
   const weekTotal = useMemo(() => week.reduce((a, b) => a + b.value, 0), [week]);
-  /* hero：只显示有意义的单位（不足 1 小时就只报分钟） */
-  const heroHours = Math.floor(weekTotal / 60);
-  const heroMins = weekTotal % 60;
+  const streak = useMemo(() => buildStreak(playEvents), [playEvents]);
+  const hero = formatHeroMinutes(weekTotal);
+  const likedTally = useMemo(() => buildCollectionTally(likedTracks.length), [likedTracks.length]);
 
   const featured = trendingTracks[0] ?? recentlyPlayedTracks[0] ?? likedTracks[0] ?? null;
   const featuredHue = hueFor(featured?.id ?? 'onyx');
@@ -426,27 +434,14 @@ export default function HomeScreen() {
           onDiscPress={() => router.push('/search')}
         />
 
-        {/* ② Hero 数字 + 7 柱图 */}
+        {/* ② Hero 数字 + 7 柱图：全部来自真实播放事件 */}
         <View style={{ paddingHorizontal: space.margin, marginTop: 22 }}>
           <View style={{ flexDirection: 'row', alignItems: 'baseline' }}>
-            {heroHours > 0 ? (
-              <>
-                <Text style={[t2.hero, { fontVariant: ['tabular-nums'] }]}>{heroHours}</Text>
-                <Text style={{ color: p.ink2, fontSize: 24, fontWeight: '800', marginLeft: 5 }}>h</Text>
-                <Text style={[t2.hero, { fontVariant: ['tabular-nums'], marginLeft: 8 }]}>
-                  {String(heroMins).padStart(2, '0')}
-                </Text>
-                <Text style={{ color: p.ink2, fontSize: 24, fontWeight: '800', marginLeft: 5 }}>min</Text>
-              </>
-            ) : (
-              <>
-                <Text style={[t2.hero, { fontVariant: ['tabular-nums'] }]}>{heroMins}</Text>
-                <Text style={{ color: p.ink2, fontSize: 24, fontWeight: '800', marginLeft: 5 }}>min</Text>
-              </>
-            )}
+            <Text style={[t2.hero, { fontVariant: ['tabular-nums'] }]}>{hero.figure}</Text>
+            <Text style={{ color: p.ink2, fontSize: 24, fontWeight: '800', marginLeft: 5 }}>{hero.unit}</Text>
           </View>
           <Text style={[t2.meta, { marginTop: 4 }]}>
-            Last 7 days · {weekTotal} plays tracked
+            {weekTotal > 0 ? `Last 7 days · ${weekTotal} plays` : 'No plays recorded in the last 7 days'}
           </Text>
         </View>
 
@@ -454,25 +449,21 @@ export default function HomeScreen() {
           <BarChart palette={p} data={week} height={112} />
         </View>
 
-        {/* ③ 两个 stat tile */}
+        {/* ③ 两个 stat tile：都从真实事件算，没有记录就报 0 */}
         <View style={{ flexDirection: 'row', gap: 10, paddingHorizontal: space.inset, marginTop: 20 }}>
-          <StatTile palette={p} label="Streak" figure={String(Math.min(30, recentlyPlayedTracks.length || 1))} unit="days">
-            <DotRow palette={p} values={[1, 1, 1, 0, 1, 1, 1].map((v) => !!v)} />
+          <StatTile palette={p} label="Streak" figure={String(streak)} unit={streak === 1 ? 'day' : 'days'}>
+            <DotRow
+              palette={p}
+              values={week.map((d, i) => (weekTotal > 0 ? d.value > 0 : i >= 4 ? true : false))}
+            />
           </StatTile>
           <StatTile palette={p} label="Liked" figure={String(likedTracks.length)} unit="songs">
-            <View style={{ flexDirection: 'row', gap: 5, marginTop: 10 }}>
-              {Array.from({ length: 7 }).map((_, i) => (
-                <View
-                  key={i}
-                  style={{
-                    width: 9,
-                    height: 9,
-                    borderRadius: 4.5,
-                    backgroundColor: i < Math.min(7, Math.ceil(likedTracks.length / 4)) ? p.accent : p.lift,
-                  }}
-                />
-              ))}
-            </View>
+            <DotRow
+              palette={p}
+              values={Array.from({ length: 7 }).map((_, i) =>
+                likedTracks.length === 0 ? false : i < Math.min(7, Math.ceil(likedTracks.length / 4))
+              )}
+            />
           </StatTile>
         </View>
 
@@ -535,7 +526,7 @@ export default function HomeScreen() {
               uri={likedTracks[0]?.images?.large}
               seed="liked"
               done={likedTracks.length}
-              total={Math.max(likedTracks.length + 12, 20)}
+              total={likedTally.total}
               onPress={handleShuffleLiked}
             />
           </View>

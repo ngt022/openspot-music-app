@@ -23,6 +23,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { importSpotifyPlaylist, isSpotifyImportConfigured } from '@/lib/spotify-import';
 import { Track } from '@/types/music';
 import { hueFor, radius, space, useOnyx } from '@/theme/onyx';
+import { buildCollectionTally } from '@/lib/stats';
 import { OnyxPoster } from '@/components/onyx/Poster';
 import {
   CentredHeader,
@@ -286,7 +287,7 @@ export default function LibraryScreen() {
             <View style={{ flex: 1, marginLeft: space.inset }}>
               <NotchedRail
                 palette={p}
-                progress={likedTracks.length ? Math.min(1, likedTracks.length / Math.max(likedTracks.length + 12, 20)) : 0}
+                progress={buildCollectionTally(likedTracks.length).ratio}
                 parts={6}
                 height={3}
                 gap={3}
@@ -433,7 +434,7 @@ export default function LibraryScreen() {
             uri={likedTracks[0]?.images?.large}
             seed="liked-songs"
             done={likedTracks.length}
-            total={Math.max(likedTracks.length + 12, 20)}
+            total={buildCollectionTally(likedTracks.length).total}
             onPress={() => setShowLikedSongs(true)}
           />
         </View>

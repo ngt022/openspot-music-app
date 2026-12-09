@@ -3,6 +3,7 @@ import { Tabs, usePathname } from 'expo-router';
 import { Player } from '@/components/Player';
 import { QueueDisplay } from '@/components/QueueDisplay';
 import { useMusicQueue } from '@/hooks/useMusicQueue';
+import { PlayLog } from '@/lib/play-log';
 import { IconSymbol } from '@/components/ui/IconSymbol';
 import { OnyxTabBar } from '@/components/onyx/TabCapsule';
 import { useColorScheme } from '@/hooks/useColorScheme';
@@ -154,6 +155,7 @@ export default function TabLayout() {
     }
 
     void MusicAPI.addToRecentlyPlayed(track);
+    void PlayLog.record(track.id);
     setIsPlaying(true);
   };
 
